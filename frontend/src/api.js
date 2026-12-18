@@ -5,7 +5,10 @@ export const setCsrf = (t) => { csrf = t || ''; };
 export async function api(path, { method = 'GET', body } = {}) {
   let res;
   try {
-    res = await fetch('api/index.php/' + path, {
+    // Route goes in ?r= (not /index.php/route), which works on Nginx as well as Apache.
+    const [route, query] = path.split('?');
+    const url = 'api/index.php?r=' + encodeURIComponent(route) + (query ? '&' + query : '');
+    res = await fetch(url, {
       method,
       credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },

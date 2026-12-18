@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 /*
  * CRM JSON API. Every request comes through this file:
- *   /api/index.php/clients/5   (works on any PHP host, no URL rewriting needed)
+ *   /api/index.php?r=clients/5   (works on Apache and Nginx, no URL rewriting needed)
  */
 
 define('CRM', true);
@@ -31,7 +31,9 @@ start_session();
 csrf_check();
 
 $method = $_SERVER['REQUEST_METHOD'];
-$path   = trim($_SERVER['PATH_INFO'] ?? ($_GET['r'] ?? ''), '/');
+// Route from ?r=clients/5 (works everywhere), or from /index.php/clients/5 where the server supports it.
+$path   = trim((string) ($_GET['r'] ?? ''), '/');
+if ($path === '') $path = trim((string) ($_SERVER['PATH_INFO'] ?? ''), '/');
 $parts  = $path === '' ? [] : explode('/', $path);
 $res    = $parts[0] ?? '';
 $id     = isset($parts[1]) && ctype_digit($parts[1]) ? (int) $parts[1] : null;

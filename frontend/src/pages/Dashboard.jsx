@@ -64,7 +64,7 @@ export default function Dashboard() {
               const v = Number(row?.total || 0);
               return (
                 <a className="bar-row" key={s.id} href="#/pipeline">
-                  <span className="bar-label">{s.label}<small>{row?.cnt || 0} deals</small></span>
+                  <span className="bar-label">{s.label}<small>{row?.cnt || 0} deal{+(row?.cnt || 0) === 1 ? '' : 's'}</small></span>
                   <span className="bar-track"><span className={'bar-fill st-' + s.id} style={{ width: (v / maxStage) * 100 + '%' }} /></span>
                   <span className="bar-val">{money(v, true)}</span>
                 </a>
