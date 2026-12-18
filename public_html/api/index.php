@@ -1,0 +1,73 @@
+<?php
+declare(strict_types=1);
+
+/*
+ * CRM JSON API. Every request comes through this file:
+ *   /api/index.php/clients/5   (works on any PHP host, no URL rewriting needed)
+ */
+
+define('CRM', true);
+
+header('X-Content-Type-Options: nosniff');
+header('Referrer-Policy: same-origin');
+
+set_exception_handler(function (Throwable $e) {
+    error_log('[crm] ' . $e);
+    http_response_code(500);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode(['error' => 'Something went wrong on the server.']);
+});
+
+require __DIR__ . '/lib/core.php';
+require __DIR__ . '/lib/auth.php';
+require __DIR__ . '/lib/users.php';
+require __DIR__ . '/lib/clients.php';
+require __DIR__ . '/lib/deals.php';
+require __DIR__ . '/lib/purchases.php';
+require __DIR__ . '/lib/dashboard.php';
+
+db(); // connects and applies any new database migrations first
+start_session();
+csrf_check();
+
+$method = $_SERVER['REQUEST_METHOD'];
+$path   = trim($_SERVER['PATH_INFO'] ?? ($_GET['r'] ?? ''), '/');
+$parts  = $path === '' ? [] : explode('/', $path);
+$res    = $parts[0] ?? '';
+$id     = isset($parts[1]) && ctype_digit($parts[1]) ? (int) $parts[1] : null;
+$sub    = $parts[2] ?? null;
+
+$routes = [
+    'POST login'          => fn() => auth_login(),
+    'POST logout'         => fn() => auth_logout(),
+    'GET me'              => fn() => auth_me(),
+    'POST me/password'    => fn() => auth_change_password(),
+
+    'GET users'           => fn() => users_list(),
+    'POST users'          => fn() => users_create(),
+    'PATCH users/:id'     => fn() => users_update($id),
+
+    'GET clients'         => fn() => clients_list(),
+    'POST clients'        => fn() => clients_create(),
+    'GET clients/:id'     => fn() => clients_get($id),
+    'PATCH clients/:id'   => fn() => clients_update($id),
+    'DELETE clients/:id'  => fn() => clients_delete($id),
+
+    'GET deals'           => fn() => deals_list(),
+    'POST deals'          => fn() => deals_create(),
+    'PATCH deals/:id'     => fn() => deals_update($id),
+    'DELETE deals/:id'    => fn() => deals_delete($id),
+
+    'POST purchases'      => fn() => purchases_create(),
+    'PATCH purchases/:id' => fn() => purchases_update($id),
+    'DELETE purchases/:id'=> fn() => purchases_delete($id),
+
+    'GET dashboard'       => fn() => dashboard(),
+];
+
+$key = $method . ' ' . $res
+     . ($id !== null ? '/:id' : (isset($parts[1]) ? '/' . $parts[1] : ''))
+     . ($sub !== null ? '/' . $sub : '');
+
+if (!isset($routes[$key])) json_fail('Not found.', 404);
+$routes[$key]();

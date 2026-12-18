@@ -1,0 +1,130 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { api, setCsrf } from './api.js';
+import { setCurrency } from './format.js';
+import { SessionCtx } from './session.js';
+import { ToastProvider } from './ui.jsx';
+import Dashboard from './pages/Dashboard.jsx';
+import Pipeline from './pages/Pipeline.jsx';
+import Clients from './pages/Clients.jsx';
+import ClientDetail from './pages/ClientDetail.jsx';
+import Users from './pages/Users.jsx';
+import Account from './pages/Account.jsx';
+
+/* Routes live in the URL hash (#/clients/12) so the app works on any host without server rewrites. */
+function useRoute() {
+  const read = () => (location.hash.replace(/^#\/?/, '') || 'dashboard').split('/');
+  const [route, setRoute] = useState(read);
+  useEffect(() => {
+    const on = () => { setRoute(read()); window.scrollTo(0, 0); };
+    addEventListener('hashchange', on);
+    return () => removeEventListener('hashchange', on);
+  }, []);
+  return route;
+}
+
+const NAV = [
+  { id: 'dashboard', label: 'Dashboard', icon: 'M3 13h8V3H3zm0 8h8v-6H3zm10 0h8V11h-8zm0-18v6h8V3z' },
+  { id: 'pipeline', label: 'Pipeline', icon: 'M3 4h4v16H3zm7 0h4v11h-4zm7 0h4v7h-4z' },
+  { id: 'clients', label: 'Clients', icon: 'M16 11a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.7 0-7 1.3-7 4v3h7v-3c0-1.1.4-2.1 1.2-3A11 11 0 0 0 8 13zm8 0c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4z' },
+  { id: 'users', label: 'Team', admin: true, icon: 'M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5zm0 6a3 3 0 1 1-3 3 3 3 0 0 1 3-3zm0 13.2A9 9 0 0 1 6.3 16c.1-1.9 3.8-3 5.7-3s5.6 1.1 5.7 3a9 9 0 0 1-5.7 4.2z' },
+];
+
+function Login({ company, onSignedIn }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="login">
+      <form className="login-card" onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true); setError('');
+        try { onSignedIn(await api('login', { method: 'POST', body: { email, password } })); }
+        catch (err) { setError(err.message); setBusy(false); }
+      }}>
+        <div className="brand big"><span className="mark" />{company}</div>
+        <h1>Sign in</h1>
+        <label className="field"><span>Email</span>
+          <input id="login-email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
+        </label>
+        <label className="field"><span>Password</span>
+          <input id="login-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+        </label>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <button className="btn wide" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        <p className="muted small">Accounts are created by your administrator. Forgot your password? Ask them to reset it.</p>
+      </form>
+    </div>
+  );
+}
+
+export default function App() {
+  const [session, setSession] = useState(null); // null while loading
+  const [fatal, setFatal] = useState('');
+  const route = useRoute();
+
+  const apply = useCallback((s) => {
+    setCsrf(s.csrf);
+    setCurrency(s.currency);
+    document.title = (s.company || 'CRM') + ' CRM';
+    setSession(s);
+  }, []);
+
+  const refresh = useCallback(() => api('me').then(apply).catch((e) => setFatal(e.message)), [apply]);
+  useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    const out = () => setSession((s) => (s ? { ...s, user: null } : s));
+    addEventListener('crm:signedout', out);
+    return () => removeEventListener('crm:signedout', out);
+  }, []);
+
+  const signOut = async () => {
+    try { const r = await api('logout', { method: 'POST' }); setCsrf(r.csrf); } catch { /* signed out anyway */ }
+    setSession((s) => ({ ...s, user: null }));
+    location.hash = '';
+  };
+
+  if (fatal && !session) return <div className="login"><div className="login-card"><h1>Can't open the CRM</h1><p>{fatal}</p></div></div>;
+  if (!session) return <div className="login muted">Loading…</div>;
+  if (!session.user) return <Login company={session.company} onSignedIn={apply} />;
+
+  const { user } = session;
+  const isAdmin = user.role === 'admin';
+  let [page, id] = route;
+  if (page === 'users' && !isAdmin) page = 'dashboard';
+
+  let body;
+  if (page === 'pipeline') body = <Pipeline />;
+  else if (page === 'clients' && id) body = <ClientDetail id={Number(id)} key={id} />;
+  else if (page === 'clients') body = <Clients />;
+  else if (page === 'users') body = <Users />;
+  else if (page === 'account') body = <Account />;
+  else body = <Dashboard />;
+
+  return (
+    <SessionCtx.Provider value={{ ...session, signOut, refresh }}>
+      <ToastProvider>
+        <div className="shell">
+          <aside className="side">
+            <div className="brand"><span className="mark" />{session.company}</div>
+            <nav>
+              {NAV.filter((n) => !n.admin || isAdmin).map((n) => (
+                <a key={n.id} href={'#/' + n.id} className={page === n.id ? 'on' : ''} aria-current={page === n.id ? 'page' : undefined}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d={n.icon} /></svg>{n.label}
+                </a>
+              ))}
+            </nav>
+            <div className="me">
+              <a href="#/account" className={'who' + (page === 'account' ? ' on' : '')}>
+                <span className="avatar">{user.name.trim().charAt(0).toUpperCase()}</span>
+                <span><b>{user.name}</b><small>{isAdmin ? 'Super admin' : 'Sales'}</small></span>
+              </a>
+              <button className="link" onClick={signOut}>Sign out</button>
+            </div>
+          </aside>
+          <main className="main">{body}</main>
+        </div>
+      </ToastProvider>
+    </SessionCtx.Provider>
+  );
+}

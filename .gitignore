@@ -1,0 +1,7 @@
+node_modules/
+frontend/node_modules/
+crm-config.php
+public_html/api/config.php
+*.zip
+*.jar
+*.tok

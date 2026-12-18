@@ -1,0 +1,5 @@
+# Block direct access to the config file and the schema.
+<FilesMatch "^(config\.php|config\.sample\.php)$">
+  Require all denied
+</FilesMatch>
+Options -Indexes
