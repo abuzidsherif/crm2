@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { OPEN_STAGES, money, moneyShort, date, daysFromToday, stageLabel, parseDate } from '../format.js';
-import { Loading, useLoad, StageBadge } from '../ui.jsx';
+import { Confirm, Loading, useLoad, StageBadge } from '../ui.jsx';
+import { api } from '../api.js';
 import { useSession } from '../session.js';
 import { DealForm } from '../forms.jsx';
 
 export default function Dashboard() {
-  const { user } = useSession();
+  const { user, sampleData, refresh } = useSession();
+  const [removing, setRemoving] = useState(false);
   const isAdmin = user.role === 'admin';
   const [owner, setOwner] = useState('');
   const { data: d, error, reload } = useLoad('dashboard' + (owner ? '?owner=' + owner : ''));
@@ -32,6 +34,14 @@ export default function Dashboard() {
 
   return (
     <>
+      {isAdmin && sampleData && (
+        <div className="sample-banner" role="status">
+          <span><b>Sample data is showing.</b> 7 made-up clients and leads with projects, so you can try the CRM. Remove them before you start real work.</span>
+          <button className="btn small ghost" onClick={() => setRemoving(true)}>Remove sample data</button>
+        </div>
+      )}
+      {removing && <Confirm title="Remove all sample data?" text="This deletes the 7 sample clients and leads with their contacts, deals, projects, tasks and notes. Your own data is not touched."
+        onClose={() => setRemoving(false)} onConfirm={async () => { await api('sample-data', { method: 'DELETE' }); await refresh(); reload(); }} />}
       <header className="page-head">
         <div>
           <h1>{isAdmin && !owner ? 'Company overview' : 'Your sales'}</h1>

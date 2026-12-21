@@ -26,6 +26,7 @@ require __DIR__ . '/lib/clients.php';
 require __DIR__ . '/lib/deals.php';
 require __DIR__ . '/lib/projects.php';
 require __DIR__ . '/lib/tasks.php';
+require __DIR__ . '/lib/tm.php';
 require __DIR__ . '/lib/dashboard.php';
 
 db(); // connects and applies any new database migrations first
@@ -78,6 +79,16 @@ $routes = [
     'GET projects/:id'    => fn() => projects_get($id),
     'PATCH projects/:id'  => fn() => projects_update($id),
     'DELETE projects/:id' => fn() => projects_delete($id),
+
+    'POST projects/:id/tm'    => fn() => project_tm_create($id),
+    'DELETE tm/:id'           => fn() => project_tm_delete($id),
+    'POST projects/:id/notes' => fn() => project_notes_create($id),
+    'DELETE project-notes/:id' => fn() => project_notes_delete($id),
+    'GET tm-schemes'          => fn() => tm_schemes_list(),
+    'POST tm-schemes'         => fn() => tm_scheme_save(null),
+    'PATCH tm-schemes/:id'    => fn() => tm_scheme_save($id),
+    'DELETE tm-schemes/:id'   => fn() => tm_scheme_delete($id),
+    'DELETE sample-data'      => fn() => sample_data_remove(),
 
     'GET tasks'           => fn() => tasks_list(),
     'POST tasks'          => fn() => tasks_create(),

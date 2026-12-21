@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { api } from '../api.js';
 import { LOOKUP_KINDS } from '../format.js';
-import { Confirm, Loading, useLoad, useToast } from '../ui.jsx';
+import { Confirm, Field, FormModal, Loading, useLoad, useToast } from '../ui.jsx';
 
 /** Admin page: the choices offered in the lead form (sources, company types, industries, classes). */
 export default function Lists() {
@@ -11,13 +11,14 @@ export default function Lists() {
     <>
       <header className="page-head">
         <div>
-          <h1>Lead lists</h1>
-          <p className="muted">The choices offered when adding or editing a lead or client.</p>
+          <h1>Lists</h1>
+          <p className="muted">The choices offered in the lead and project forms.</p>
         </div>
       </header>
       <div className="lists-grid">
         {LOOKUP_KINDS.map((k) => <ListCard key={k.id} kind={k} items={data[k.id] || []} reload={reload} />)}
       </div>
+      <TmSchemes />
     </>
   );
 }
@@ -71,5 +72,81 @@ function ListCard({ kind, items, reload }) {
         text={deleting.used ? `${deleting.used} lead${deleting.used === 1 ? '' : 's'} or client${deleting.used === 1 ? '' : 's'} use it. Their ${kind.one.toLowerCase()} will become empty; nothing else changes.` : 'Nobody uses it yet.'}
         onClose={() => setDeleting(null)} onConfirm={async () => { await api('lookups/' + deleting.id, { method: 'DELETE' }); reload(); }} />}
     </section>
+  );
+}
+
+/** TM analysis schemes: named sets of match bands with the percentage paid for each. */
+function TmSchemes() {
+  const { data, error, reload } = useLoad('tm-schemes');
+  const [edit, setEdit] = useState(null); // scheme or {} for new
+  const [del, setDel] = useState(null);
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div>
+          <h2>TM analysis schemes</h2>
+          <p className="muted small">The match bands and pay percentages used in a project's TM analysis.</p>
+        </div>
+        <button className="btn small" onClick={() => setEdit({})}>New scheme</button>
+      </div>
+      {!data ? <Loading error={error} onRetry={reload} /> : data.length === 0 ? <p className="muted">No schemes yet.</p> : (
+        <div className="scheme-grid">
+          {data.map((sc) => (
+            <div className="tm-card" key={sc.id}>
+              <div className="tm-head">
+                <b>{sc.name}</b>
+                <span className="row-actions">
+                  <button className="link" onClick={() => setEdit(sc)}>Edit</button>
+                  <button className="link danger-text" onClick={() => setDel(sc)}>Delete</button>
+                </span>
+              </div>
+              <ul className="band-list">{sc.bands.map((b) => <li key={b.label}><span>{b.label}</span><b>{Number(b.percent)}%</b></li>)}</ul>
+            </div>
+          ))}
+        </div>
+      )}
+      {edit && <SchemeForm scheme={edit.id ? edit : null} onClose={() => setEdit(null)} onSaved={reload} />}
+      {del && <Confirm title={`Delete “${del.name}”?`} text="Analyses already saved on projects keep their numbers."
+        onClose={() => setDel(null)} onConfirm={async () => { await api('tm-schemes/' + del.id, { method: 'DELETE' }); reload(); }} />}
+    </section>
+  );
+}
+
+const DEFAULT_BANDS = ['Context match / 101%', 'Repetitions', '100%', '95-99%', '85-94%', '75-84%', '50-74%', 'No match'];
+
+function SchemeForm({ scheme, onClose, onSaved }) {
+  const initial = { name: scheme?.name ?? '', bands: scheme ? scheme.bands.map((b) => ({ label: b.label, percent: String(Number(b.percent)) }))
+    : DEFAULT_BANDS.map((label) => ({ label, percent: '100' })) };
+  return (
+    <FormModal
+      title={scheme ? 'Edit scheme' : 'New scheme'}
+      initial={initial}
+      submitLabel={scheme ? 'Save changes' : 'Add scheme'}
+      onClose={onClose}
+      onSubmit={async (v) => {
+        if (scheme) await api('tm-schemes/' + scheme.id, { method: 'PATCH', body: v });
+        else await api('tm-schemes', { method: 'POST', body: v });
+        onSaved();
+      }}
+    >
+      {(v, set, setV) => {
+        const setBand = (i, k) => (e) => setV((o) => ({ ...o, bands: o.bands.map((b, j) => (j === i ? { ...b, [k]: e.target.value } : b)) }));
+        return (<>
+          <Field label="Name" full><input value={v.name} onChange={set('name')} required maxLength={100} placeholder="e.g. Lumen CRO rates" /></Field>
+          <div className="field full">
+            <span>Match bands <small>(% of the full rate paid)</small></span>
+            {v.bands.map((b, i) => (
+              <div className="band-row" key={i}>
+                <input aria-label={'Band name ' + (i + 1)} value={b.label} onChange={setBand(i, 'label')} maxLength={40} required />
+                <input aria-label={'Percentage for ' + (b.label || 'band ' + (i + 1))} inputMode="decimal" value={b.percent} onChange={setBand(i, 'percent')} required />
+                <span aria-hidden="true">%</span>
+                <button type="button" className="x" aria-label={'Remove band ' + (i + 1)} onClick={() => setV((o) => ({ ...o, bands: o.bands.filter((_, j) => j !== i) }))}>×</button>
+              </div>
+            ))}
+            <button type="button" className="btn ghost small" onClick={() => setV((o) => ({ ...o, bands: [...o.bands, { label: '', percent: '100' }] }))}>Add band</button>
+          </div>
+        </>);
+      }}
+    </FormModal>
   );
 }

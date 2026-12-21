@@ -26,6 +26,7 @@ function project_overdue(array $p): bool
 function project_select(): string
 {
     return 'SELECT p.*, c.name AS client_name, c.company AS client_company, c.owner_id, m.name AS manager_name,
+                   ct.name AS contact_name, ct.email AS contact_email, ct.job_title AS contact_job,
                    COALESCE(s.total, 0) AS total, ROUND(COALESCE(s.total, 0) * p.exchange_rate, 2) AS total_base,
                    COALESCE(s.cnt, 0) AS service_count, s.pairs,
                    (SELECT COUNT(*) FROM project_tasks t WHERE t.project_id = p.id AND t.status <> "cancelled") AS task_count,
@@ -33,6 +34,7 @@ function project_select(): string
               FROM projects p
               JOIN clients c ON c.id = p.client_id
               LEFT JOIN users m ON m.id = p.manager_id
+              LEFT JOIN client_contacts ct ON ct.id = p.contact_id
               LEFT JOIN (SELECT project_id, SUM(cost) total, COUNT(*) cnt,
                                 GROUP_CONCAT(DISTINCT CONCAT(source_lang, " → ", target_lang) ORDER BY position SEPARATOR ", ") pairs
                            FROM project_services GROUP BY project_id) s ON s.project_id = p.id';
@@ -212,6 +214,11 @@ function projects_get(int $id): void
                           FROM project_services WHERE project_id = ? ORDER BY position, id', [$id])->fetchAll();
     $p['main_currency'] = cfg('currency', 'USD');
     $p['tasks'] = project_tasks($id, $p['time_zone']);
+    $p['tm_analyses'] = project_tm_list($id);
+    $p['notes'] = project_notes_list($id);
+    $p['client_contacts'] = $p['can_edit']
+        ? q('SELECT id, name, job_title FROM client_contacts WHERE client_id = ? ORDER BY is_primary DESC, name', [$p['client_id']])->fetchAll()
+        : [];
     json_out($p);
 }
 
@@ -222,6 +229,7 @@ function projects_create(): void
     $clientId = (int) ($in['client_id'] ?? 0);
     visible_client($clientId, true);
     $f = project_fields($in, false);
+    $f['contact_id'] = project_contact_field($in, $clientId);
     $services = project_services_field($in) ?? [];
     $no = project_number_field($in);
 
@@ -244,6 +252,7 @@ function projects_update(int $id): void
     $p  = visible_project($id, true);
     $in = body();
     $f  = project_fields($in, true, $p);
+    if (array_key_exists('contact_id', $in)) $f['contact_id'] = project_contact_field($in, (int) $p['client_id']);
     if (array_key_exists('project_no', $in)) {
         $no = project_number_field($in, $id);
         if ($no !== null) $f['project_no'] = $no;

@@ -146,6 +146,29 @@ export function ClientForm({ client, lead = false, onSaved, onClose }) {
   );
 }
 
+/** Choose one of the client's contacts, or type a name. */
+function ContactPicker({ clientId, preset, v, set }) {
+  const [list, setList] = useState(preset || null);
+  useEffect(() => {
+    if (preset) return;
+    setList(null);
+    if (!clientId) { setList([]); return; }
+    api('clients/' + clientId).then((c) => setList(c.contacts || [])).catch(() => setList([]));
+  }, [clientId, preset]);
+  return (<>
+    <Field label="Client contact" hint="(optional)">
+      <select value={v.contact_id ?? ''} onChange={set('contact_id')}>
+        <option value="">{list === null ? 'Loading…' : 'None'}</option>
+        {(list || []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.job_title ? ' · ' + c.job_title : ''}</option>)}
+        <option value="other">Someone else (type a name)</option>
+      </select>
+    </Field>
+    {v.contact_id === 'other' && (
+      <Field label="Contact name"><input value={v.client_contact} onChange={set('client_contact')} maxLength={160} /></Field>
+    )}
+  </>);
+}
+
 /** Add or edit a person at a client. */
 export function ContactForm({ clientId, contact, onSaved, onClose }) {
   const keys = ['name', 'job_title', 'email', 'mobile_phone', 'office_phone', 'country', 'linkedin', 'skype'];
@@ -277,11 +300,12 @@ export function ProjectForm({ project, clientId, onSaved, onClose }) {
   const zones = timeZones();
   const initial = project
     ? { ...project, title: project.title ?? '', manager_id: project.manager_id ?? '', client_contact: project.client_contact ?? '',
+        contact_id: project.contact_id ?? (project.client_contact ? 'other' : ''),
         purchase_order: project.purchase_order ?? '', industry: project.industry ?? '', invoice_no: project.invoice_no ?? '',
         start_date: project.start_date ?? '', start_time: hhmm(project.start_time), due_date: project.due_date ?? '', due_time: hhmm(project.due_time),
         instructions: project.instructions ?? '', exchange_rate: trimNum(project.exchange_rate),
         services: project.services?.length ? project.services.map((l) => ({ ...l, rate: trimNum(l.rate), volume: trimNum(l.volume) })) : [blankLine()] }
-    : { client_id: clientId ?? '', project_no: '', title: '', manager_id: user.id, client_contact: '', status: 'new', purchase_order: '',
+    : { client_id: clientId ?? '', project_no: '', title: '', manager_id: user.id, client_contact: '', contact_id: '', status: 'new', purchase_order: '',
         industry: '', invoice_no: '', start_date: today(), start_time: '', due_date: '', due_time: '', time_zone: localTimeZone(),
         currency: main, exchange_rate: '1', instructions: '', services: [blankLine()] };
   return (
@@ -296,6 +320,8 @@ export function ProjectForm({ project, clientId, onSaved, onClose }) {
           'start_date', 'start_time', 'due_date', 'due_time', 'time_zone', 'currency', 'exchange_rate', 'instructions', 'services'];
         const body = Object.fromEntries(keys.map((k) => [k, v[k]]));
         body.project_no = String(v.project_no ?? '');
+        body.contact_id = v.contact_id === 'other' || v.contact_id === '' ? null : Number(v.contact_id);
+        if (v.contact_id !== 'other') body.client_contact = '';
         let r;
         if (project) r = await api('projects/' + project.id, { method: 'PATCH', body });
         else r = await api('projects', { method: 'POST', body: { ...body, client_id: Number(v.client_id) } });
@@ -323,7 +349,7 @@ export function ProjectForm({ project, clientId, onSaved, onClose }) {
               {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
           </Field>
-          <Field label="Client contact" hint="(optional)"><input value={v.client_contact} onChange={set('client_contact')} maxLength={160} /></Field>
+          <ContactPicker clientId={project ? project.client_id : v.client_id} preset={project?.client_contacts} v={v} set={set} />
           <Field label="Status">
             <select value={v.status} onChange={set('status')}>{PROJECT_STATUSES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
           </Field>

@@ -4,13 +4,16 @@ import { money, date, hhmm, taskStatusLabel } from '../format.js';
 import { Confirm, Loading, useLoad, useToast } from '../ui.jsx';
 import { ProjectForm, TaskForm } from '../forms.jsx';
 import { ProjectStatus } from './Projects.jsx';
+import { TmTab, NotesTab } from './ProjectExtras.jsx';
 import { useSession } from '../session.js';
 
 const TABS = [
   { id: 'general', label: 'General information' },
   { id: 'services', label: 'Services' },
+  { id: 'tm', label: 'TM analysis' },
   { id: 'tasks', label: 'Tasks' },
   { id: 'instructions', label: 'Instructions' },
+  { id: 'notes', label: 'Notes' },
 ];
 
 function Info({ label, children }) {
@@ -48,7 +51,9 @@ export default function ProjectDetail({ id }) {
       <div className="tabs" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
-            {t.label}{t.id === 'tasks' && p.tasks.length > 0 && <span className="count">{p.tasks.filter((x) => x.status === 'done').length}/{p.tasks.filter((x) => x.status !== 'cancelled').length}</span>}
+            {t.label}{t.id === 'notes' && p.notes.length > 0 && <span className="count">{p.notes.length}</span>}
+            {t.id === 'tm' && p.tm_analyses.length > 0 && <span className="count">{p.tm_analyses.length}</span>}
+            {t.id === 'tasks' && p.tasks.length > 0 && <span className="count">{p.tasks.filter((x) => x.status === 'done').length}/{p.tasks.filter((x) => x.status !== 'cancelled').length}</span>}
           </button>
         ))}
       </div>
@@ -59,7 +64,9 @@ export default function ProjectDetail({ id }) {
             <dl className="info-grid">
               <Info label="Manager">{p.manager_name}</Info>
               <Info label="Client"><a href={'#/clients/' + p.client_id}>{p.client_name}</a></Info>
-              <Info label="Client contact">{p.client_contact}</Info>
+              <Info label="Client contact">{p.contact_name
+                ? <>{p.contact_name}{p.contact_job && <small className="block muted">{p.contact_job}</small>}{p.contact_email && <a className="block" href={'mailto:' + p.contact_email}>{p.contact_email}</a>}</>
+                : p.client_contact}</Info>
               <Info label="Project #">{p.project_no}</Info>
               <Info label="Status"><ProjectStatus p={p} /></Info>
               <Info label="Purchase order">{p.purchase_order}</Info>
@@ -141,6 +148,8 @@ export default function ProjectDetail({ id }) {
           </>
         )}
 
+        {tab === 'tm' && <TmTab p={p} reload={reload} />}
+        {tab === 'notes' && <NotesTab p={p} reload={reload} />}
         {tab === 'instructions' && (
           p.instructions ? <div className="instructions">{p.instructions}</div> : <p className="muted">No instructions yet.</p>
         )}
