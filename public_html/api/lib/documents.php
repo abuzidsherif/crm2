@@ -38,9 +38,9 @@ function doc_owner_of(array $d): array
 }
 
 const DOC_SELECT = 'SELECT d.id, d.client_id, d.project_id, d.task_id, d.vendor_id, d.case_id, d.expense_id, d.employee_id, d.is_company, d.doc_type, d.title,
-                           d.file_name, d.mime, d.size, d.uploaded_by, d.created_at, u.name AS uploaded_by_name,
+                           d.file_name, d.mime, d.size, d.uploaded_by, d.uploaded_by_vendor, d.created_at, COALESCE(u.name, uv.name) AS uploaded_by_name,
                            t.task_type, t.title AS task_title, t.source_lang, t.target_lang
-                      FROM documents d LEFT JOIN users u ON u.id = d.uploaded_by LEFT JOIN project_tasks t ON t.id = d.task_id';
+                      FROM documents d LEFT JOIN users u ON u.id = d.uploaded_by LEFT JOIN vendors uv ON uv.id = d.uploaded_by_vendor LEFT JOIN project_tasks t ON t.id = d.task_id';
 
 function doc_row(array $d): array
 {
@@ -95,7 +95,7 @@ function save_upload(array $file, array $links, ?string $title = null, ?string $
     catch (Throwable $e) { json_fail($e->getMessage(), 422); }
     $f = $links + ['title' => mb_substr($title ?: preg_replace('/\.[^.]{1,8}$/', '', $name), 0, 200), 'doc_type' => $docType,
                    'file_name' => $name, 'mime' => mb_substr($mime, 0, 120), 'size' => (int) $file['size'],
-                   'storage' => $storage, 'storage_key' => $key, 'uploaded_by' => current_user()['id']];
+                   'storage' => $storage, 'storage_key' => $key, 'uploaded_by' => current_user()['id'] ?? null];
     q('INSERT INTO documents (' . implode(', ', array_keys($f)) . ') VALUES (' . implode(', ', array_fill(0, count($f), '?')) . ')', array_values($f));
     return (int) db()->lastInsertId();
 }
@@ -134,7 +134,13 @@ function documents_download(int $id): void
 {
     require_login();
     $d = visible_document($id);
-    $inline = !empty($_GET['inline']) && in_array($d['mime'], DOC_SAFE_INLINE, true);
+    document_stream($d, !empty($_GET['inline']));
+}
+
+/** Send a stored file to the browser (or redirect to a short-lived S3 link). */
+function document_stream(array $d, bool $inline): void
+{
+    $inline = $inline && in_array($d['mime'], DOC_SAFE_INLINE, true);
     if ($d['storage'] === 's3' && !$inline) {
         try { $url = s3_presign($d['storage_key'], $d['file_name'], $d['mime']); }
         catch (Throwable $e) { json_fail($e->getMessage(), 500); }

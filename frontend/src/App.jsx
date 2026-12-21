@@ -21,6 +21,8 @@ import FollowUps, { SearchDialog } from './pages/Activities.jsx';
 import Settings from './pages/Settings.jsx';
 import { Documents } from './pages/Files.jsx';
 import Bell from './pages/Notifications.jsx';
+import Cases, { CaseDetail } from './pages/Cases.jsx';
+import Portal from './pages/Portal.jsx';
 
 /* Routes live in the URL hash (#/clients/12) so the app works on any host without server rewrites. */
 function useRoute() {
@@ -41,6 +43,7 @@ const NAV = [
   { id: 'projects', label: 'Projects', icon: 'M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z' },
   { id: 'follow-ups', label: 'Follow-ups', icon: 'M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm1 5v5.4l4 2.4-1 1.7-5-3V7z' },
   { id: 'tasks', label: 'Tasks', icon: 'M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z' },
+  { id: 'cases', label: 'Cases', icon: 'M12 2 1 21h22zm1 15h-2v-2h2zm0-4h-2V9h2z' },
   { id: 'vendors', label: 'Vendors', icon: 'M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-3 0-8 1.5-8 4.5V21h16v-2.5c0-3-5-4.5-8-4.5zm7-6h4v2h-4zm0 4h4v2h-4z' },
   { id: 'invoices', label: 'Invoices', icon: 'M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5zM8 12h8v2H8zm0 4h8v2H8zm0-8h4v2H8z' },
   { id: 'documents', label: 'Company docs', icon: 'M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5z' },
@@ -78,10 +81,16 @@ function Login({ company, onSignedIn }) {
   );
 }
 
-export default function App() {
+/** Vendors open the portal from a private link (#/portal/<token>), without signing in. */
+export default function Root() {
+  const route = useRoute();
+  if (route[0] === 'portal' && route[1]) return <ToastProvider><Portal token={route[1]} jobId={route[2] === 'job' ? Number(route[3]) : null} key={route[1]} /></ToastProvider>;
+  return <App route={route} />;
+}
+
+function App({ route }) {
   const [session, setSession] = useState(null); // null while loading
   const [fatal, setFatal] = useState('');
-  const route = useRoute();
   const [searching, setSearching] = useState(false);
   useEffect(() => {
     const onKey = (e) => {
@@ -143,6 +152,8 @@ export default function App() {
   else if (page === 'invoices') body = <Invoices />;
   else if (page === 'account') body = <Account />;
   else if (page === 'follow-ups') body = <FollowUps />;
+  else if (page === 'cases' && id) body = <CaseDetail id={Number(id)} key={id} />;
+  else if (page === 'cases') body = <Cases />;
   else if (page === 'settings') body = <Settings tab={id} key={id} />;
   else if (page === 'documents') body = (
     <>

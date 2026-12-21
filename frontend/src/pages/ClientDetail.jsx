@@ -4,6 +4,7 @@ import { money, date, clientTypeLabel, websiteList, websiteLabel, leadStatusLabe
 import { Confirm, Loading, useLoad, useToast } from '../ui.jsx';
 import { QuotesSection } from './Quotes.jsx';
 import { Documents, EmailComposer } from './Files.jsx';
+import { CasesSection } from './Cases.jsx';
 import { useSession } from '../session.js';
 import { ClientForm, ContactForm, ProjectForm, useLookups } from '../forms.jsx';
 import { ProjectTable } from './Projects.jsx';
@@ -163,6 +164,7 @@ export default function ClientDetail({ id }) {
       <Notes c={c} reload={reload} />
 
       <Documents owner="client" id={c.id} canUpload={edit} />
+      <CasesSection filter={{ client: c.id }} defaults={{ client_id: c.id }} contacts={c.contacts} />
 
       <QuotesSection c={c} reload={reload} />
 

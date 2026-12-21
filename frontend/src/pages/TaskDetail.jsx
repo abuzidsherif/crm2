@@ -6,6 +6,8 @@ import { TaskForm, TaskLinesForm } from '../forms.jsx';
 import { TmTab } from './ProjectExtras.jsx';
 import { useSession } from '../session.js';
 import { Documents, EmailComposer } from './Files.jsx';
+import { OffersTab } from './Offers.jsx';
+import { CasesSection } from './Cases.jsx';
 
 const TABS = [
   { id: 'general', label: 'General information' },
@@ -13,7 +15,9 @@ const TABS = [
   { id: 'tm', label: 'TM analysis' },
   { id: 'instructions', label: 'Instructions' },
   { id: 'comments', label: 'Comments' },
+  { id: 'offers', label: 'Vendor offers' },
   { id: 'files', label: 'Files' },
+  { id: 'cases', label: 'Cases' },
 ];
 const fmt = (v, d = 2) => Number(v).toLocaleString(undefined, { maximumFractionDigits: d });
 
@@ -97,7 +101,8 @@ export default function TaskDetail({ id }) {
             <Info label="Due date">{t.due_date && date(t.due_date)}</Info>
             <Info label="Due time">{hhmm(t.due_time)}</Info>
           </dl>
-          <p className="muted small">Times are in {t.time_zone.replace(/_/g, ' ')}.{t.created_by_name ? ` Created by ${t.created_by_name}, ${date(t.created_at)}.` : ''}{t.completed_at ? ` Delivered ${date(t.completed_at)}.` : ''}</p>
+          <p className="muted small">Times are in {t.time_zone.replace(/_/g, ' ')}.{t.created_by_name ? ` Created by ${t.created_by_name}, ${date(t.created_at)}.` : ''}{t.completed_at ? ` Delivered ${date(t.completed_at)}.` : ''}{t.delivered_at ? ' The vendor delivered through their portal.' : ''}</p>
+          {t.delivery_note && <p className="pre"><b>Vendor's delivery note:</b> {t.delivery_note}</p>}
           {t.notes && <p className="pre">{t.notes}</p>}
         </>)}
 
@@ -143,7 +148,9 @@ export default function TaskDetail({ id }) {
         )}
 
         {tab === 'comments' && <Comments t={t} reload={reload} />}
-        {tab === 'files' && <Documents owner="task" id={t.id} bare />}
+        {tab === 'files' && <Documents owner="task" id={t.id} bare hint="Drop files here. The vendor confirmed for this task can download them from their portal." />}
+        {tab === 'offers' && <OffersTab t={t} reload={reload} />}
+        {tab === 'cases' && <CasesSection filter={{ task: t.id }} defaults={{ task_id: t.id, client_id: t.client_id }} bare />}
       </section>
 
       {modal === 'po' && <EmailComposer kind="po" id={t.id} onClose={() => setModal(null)} onSent={reload} />}

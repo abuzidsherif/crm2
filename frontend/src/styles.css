@@ -581,3 +581,47 @@ code { font-size: 0.92em; background: var(--soft); padding: 1px 5px; border-radi
 @media (max-width: 860px) {
   .bell-panel { position: fixed; top: 60px; left: 8px; right: 8px; width: auto; }
 }
+
+/* Cases */
+.badge.cs-open { background: color-mix(in srgb, #0284c7 15%, transparent); color: color-mix(in srgb, #0284c7 80%, var(--ink)); }
+.badge.cs-completed { background: color-mix(in srgb, #16a34a 15%, transparent); color: color-mix(in srgb, #16a34a 80%, var(--ink)); }
+.badge.prio-high { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); margin-left: 6px; }
+.badge.prio-low { color: var(--mute); margin-left: 6px; }
+.case-blocks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px 28px; border-top: 1px solid var(--line); padding-top: 18px; }
+.case-block h3 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); margin: 0 0 6px; }
+.case-block p { margin: 0; }
+.chip-checks { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 6px; }
+
+/* Vendor offers */
+.badge.of-pending { background: color-mix(in srgb, #d97706 16%, transparent); color: color-mix(in srgb, #d97706 80%, var(--ink)); }
+.badge.of-accepted { background: color-mix(in srgb, #0284c7 15%, transparent); color: color-mix(in srgb, #0284c7 80%, var(--ink)); }
+.badge.of-approved { background: color-mix(in srgb, #16a34a 15%, transparent); color: color-mix(in srgb, #16a34a 80%, var(--ink)); }
+.badge.of-declined { background: color-mix(in srgb, var(--danger) 13%, transparent); color: var(--danger); }
+.badge.of-not_selected, .badge.of-withdrawn { color: var(--mute); }
+.pick-list { display: grid; gap: 6px; max-height: 300px; overflow: auto; margin-top: 8px; padding-right: 2px; }
+.pick { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; cursor: pointer; }
+.pick.on { border-color: var(--acc); background: var(--acc-soft); }
+.pick > span { flex: 1; min-width: 0; }
+.pick input[type="checkbox"] { width: 18px; height: 18px; flex: none; }
+.pick-rate { width: 96px !important; flex: none; }
+.inline.between { justify-content: space-between; display: flex; align-items: center; gap: 10px; }
+.copy-link { display: flex; gap: 8px; width: 100%; margin: 6px 0; }
+.copy-link input { flex: 1; min-width: 0; font-size: 13px; }
+.sent-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+
+/* Vendor portal */
+.portal { min-height: 100vh; background: var(--bg, var(--soft)); }
+.portal-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; padding: 16px clamp(16px, 4vw, 40px); background: var(--card); border-bottom: 1px solid var(--line); }
+.portal-top .brand { padding: 0; }
+.portal-main { max-width: 980px; margin: 0 auto; padding: 24px clamp(14px, 4vw, 32px) 48px; }
+.portal-main h1 { margin-top: 0; }
+.offer-list { display: grid; gap: 12px; }
+.offer { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 10px; }
+.offer.of-card-pending { border-color: color-mix(in srgb, #d97706 45%, var(--line)); }
+.offer-top { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
+.offer-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 18px; margin: 0; }
+.offer-facts dt { font-size: 12px; color: var(--mute); }
+.offer-facts dd { margin: 0; }
+.offer-msg { background: var(--soft); border-radius: 8px; padding: 8px 12px; margin: 0; }
+.offer-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.offer-reply { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; }

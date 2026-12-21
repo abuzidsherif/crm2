@@ -345,6 +345,7 @@ const GROUPS = [
   { id: 'projects', label: 'Projects', href: (r) => '#/projects/' + r.id, main: (r) => '#' + r.project_no + ' · ' + r.title, sub: (r) => r.client_name + (r.purchase_order ? ' · PO ' + r.purchase_order : '') },
   { id: 'invoices', label: 'Invoices', href: (r) => '#/invoices/' + r.id, main: (r) => r.invoice_no, sub: (r) => (r.party || '') + ' · ' + money(r.total, false, r.currency) },
   { id: 'vendors', label: 'Vendors', href: (r) => '#/vendors/' + r.id, main: (r) => r.name, sub: (r) => [r.company, r.native_language].filter(Boolean).join(' · ') },
+  { id: 'cases', label: 'Cases', href: (r) => '#/cases/' + r.id, main: (r) => '#' + r.case_no + ' ' + r.title, sub: (r) => [r.party, r.status === 'open' ? 'Open' : 'Completed'].filter(Boolean).join(' · ') },
 ];
 
 export function SearchDialog({ onClose }) {

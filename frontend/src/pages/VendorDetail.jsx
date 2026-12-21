@@ -7,6 +7,8 @@ import { InvoicesSection } from './Invoices.jsx';
 import { useSession, can } from '../session.js';
 import { Timeline } from './Activities.jsx';
 import { Documents, EmailComposer } from './Files.jsx';
+import { PortalLinkButton } from './Offers.jsx';
+import { CasesSection } from './Cases.jsx';
 
 function Detail({ label, value }) {
   return <><dt>{label}</dt><dd>{value || <span className="muted">—</span>}</dd></>;
@@ -36,6 +38,7 @@ export default function VendorDetail({ id }) {
         </div>
         <div className="tools">
           <button className="btn ghost" onClick={() => setModal('email')}>Email</button>
+          {(can(user, 'vendors.manage') || can(user, 'projects.all')) && <PortalLinkButton vendorId={v.id} canRevoke={can(user, 'vendors.manage')} />}
           <button className="btn ghost" onClick={() => setModal('edit')} hidden={v.can_edit === false}>Edit vendor</button>
           {v.can_delete && <button className="btn ghost danger-text" onClick={() => setModal('delete')}>Delete</button>}
         </div>
@@ -123,6 +126,7 @@ export default function VendorDetail({ id }) {
       <Timeline type="vendor" id={v.id} />
 
       <Documents owner="vendor" id={v.id} hint="CV, NDA, certificates, test results…" />
+      <CasesSection filter={{ vendor: v.id }} defaults={{ vendor_id: v.id }} />
 
       {can(user, 'vendor_invoices') && <InvoicesSection kind="vendor" partyId={v.id} canCreate />}
 

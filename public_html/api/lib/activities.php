@@ -229,7 +229,7 @@ function search(): void
     $u = require_login();
     $me = (int) $u['id'];
     $term = trim((string) ($_GET['q'] ?? ''));
-    if (mb_strlen($term) < 2 && !ctype_digit($term)) json_out(['clients' => [], 'quotes' => [], 'projects' => [], 'invoices' => [], 'vendors' => []]);
+    if (mb_strlen($term) < 2 && !ctype_digit($term)) json_out(['clients' => [], 'quotes' => [], 'projects' => [], 'invoices' => [], 'vendors' => [], 'cases' => []]);
     $l = like_term($term);
     $num = ltrim(preg_replace('/\D/', '', $term), '0');
     $seeAll = sees_all();
@@ -264,10 +264,16 @@ function search(): void
                     FROM vendors v WHERE v.name LIKE ? OR v.company LIKE ? OR v.email LIKE ?
                    ORDER BY v.name LIMIT 6", [$l, $l, $l])->fetchAll();
 
+    $caseWho = can('cases.all') ? '1 = 1' : "(k.assigned_to = $me OR k.created_by = $me OR " . ($seeAll ? 'k.client_id IS NOT NULL' : "c.owner_id = $me") . ')';
+    $cases = q("SELECT k.id, k.case_no, k.title, k.status, COALESCE(c.name, v.name) AS party
+                  FROM cases k LEFT JOIN clients c ON c.id = k.client_id LEFT JOIN vendors v ON v.id = k.vendor_id
+                 WHERE $caseWho AND (k.title LIKE ? OR c.name LIKE ? OR v.name LIKE ?" . ($num !== '' ? ' OR k.case_no = ' . (int) $num : '') . ")
+                 ORDER BY k.case_date DESC LIMIT 6", [$l, $l, $l])->fetchAll();
+
     $main = cfg('currency', 'USD');
     foreach ($quotes as &$r) $r['currency'] = $r['currency'] ?: $main;
     foreach ($invoices as &$r) $r['currency'] = $r['currency'] ?: $main;
-    json_out(compact('clients', 'quotes', 'projects', 'invoices', 'vendors'));
+    json_out(compact('clients', 'quotes', 'projects', 'invoices', 'vendors', 'cases'));
 }
 
 /* ---------- Duplicate check before adding a client ---------- */

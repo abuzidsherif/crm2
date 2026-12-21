@@ -113,7 +113,7 @@ export function FormModal({ title, initial, onSubmit, onClose, submitLabel = 'Sa
       <form onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true); setError('');
-        try { await onSubmit(v); onClose(); } catch (err) { setError(err.message); setBusy(false); }
+        try { const r = await onSubmit(v); if (r !== false) onClose(); } catch (err) { setError(err.message); setBusy(false); }
       }}>
         <div className="form-grid">{children(v, set, setV)}</div>
         {error && <p className="form-error" role="alert">{error}</p>}

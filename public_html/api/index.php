@@ -35,16 +35,37 @@ require __DIR__ . '/lib/connections.php';
 require __DIR__ . '/lib/documents.php';
 require __DIR__ . '/lib/mailouts.php';
 require __DIR__ . '/lib/dashboard.php';
+require __DIR__ . '/lib/cases.php';
+require __DIR__ . '/lib/portal.php';
 
 db(); // connects and applies any new database migrations first
-start_session();
-csrf_check();
-
 $method = $_SERVER['REQUEST_METHOD'];
 // Route from ?r=clients/5 (works everywhere), or from /index.php/clients/5 where the server supports it.
 $path   = trim((string) ($_GET['r'] ?? ''), '/');
 if ($path === '') $path = trim((string) ($_SERVER['PATH_INFO'] ?? ''), '/');
 $parts  = $path === '' ? [] : explode('/', $path);
+
+// The vendor portal has no session: the private link's token (sent in a header) is the key.
+if (($parts[0] ?? '') === 'portal') {
+    $pid = isset($parts[2]) && ctype_digit($parts[2]) ? (int) $parts[2] : 0;
+    $pk  = $method . ' ' . implode('/', array_map(fn($x) => ctype_digit($x) ? ':id' : $x, $parts));
+    $portal = [
+        'GET portal'                    => fn() => portal_me(),
+        'POST portal/offers/:id/accept' => fn() => portal_offer_reply($pid, true),
+        'POST portal/offers/:id/decline'=> fn() => portal_offer_reply($pid, false),
+        'GET portal/tasks/:id'          => fn() => portal_task_get($pid),
+        'POST portal/tasks/:id/deliver' => fn() => portal_deliver($pid),
+        'GET portal/tasks/:id/po'       => fn() => portal_po($pid),
+        'GET portal/files/:id'          => fn() => portal_file($pid),
+    ];
+    if (!isset($portal[$pk])) json_fail('Not found.', 404);
+    $portal[$pk]();
+    exit;
+}
+
+start_session();
+csrf_check();
+
 $res    = $parts[0] ?? '';
 $id     = isset($parts[1]) && ctype_digit($parts[1]) ? (int) $parts[1] : null;
 $sub    = $parts[2] ?? null;
@@ -150,6 +171,19 @@ $routes = [
     'POST email/send'     => fn() => email_send(),
     'GET emails'          => fn() => emails_list(),
     'GET clients/duplicates' => fn() => clients_duplicates(),
+
+    'GET cases'           => fn() => cases_list(),
+    'POST cases'          => fn() => cases_create(),
+    'GET cases/:id'       => fn() => cases_get($id),
+    'PATCH cases/:id'     => fn() => cases_update($id),
+    'DELETE cases/:id'    => fn() => cases_delete($id),
+
+    'GET tasks/:id/offers'   => fn() => offers_list($id),
+    'POST tasks/:id/offers'  => fn() => offers_create($id),
+    'POST offers/:id/approve'  => fn() => offers_approve($id),
+    'POST offers/:id/withdraw' => fn() => offers_withdraw($id),
+    'POST vendors/:id/portal-link'   => fn() => vendors_portal_link($id),
+    'POST vendors/:id/portal-revoke' => fn() => vendors_portal_revoke($id),
 ];
 
 $key = $method . ' ' . $res
