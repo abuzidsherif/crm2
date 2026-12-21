@@ -52,3 +52,20 @@ export function daysFromToday(s) {
   const t = parseDate(today());
   return Math.round((d - t) / 86400000);
 }
+
+export const CLIENT_TYPES = [
+  { id: 'lsp', label: 'LSP' },
+  { id: 'direct', label: 'Direct client' },
+];
+export const clientTypeLabel = (id) => CLIENT_TYPES.find((t) => t.id === id)?.label ?? '';
+
+// Suggestions only: any language name can be typed.
+export const LANGUAGES = ['Arabic', 'Bengali', 'Bulgarian', 'Chinese (Simplified)', 'Chinese (Traditional)', 'Croatian', 'Czech',
+  'Danish', 'Dutch', 'English', 'English (UK)', 'English (US)', 'Estonian', 'Farsi', 'Finnish', 'French', 'French (Canada)', 'German',
+  'Greek', 'Hebrew', 'Hindi', 'Hungarian', 'Indonesian', 'Italian', 'Japanese', 'Korean', 'Latvian', 'Lithuanian', 'Malay',
+  'Norwegian', 'Polish', 'Portuguese (Brazil)', 'Portuguese (Portugal)', 'Romanian', 'Russian', 'Serbian', 'Slovak', 'Slovenian',
+  'Spanish', 'Spanish (Latin America)', 'Swahili', 'Swedish', 'Tagalog', 'Thai', 'Turkish', 'Ukrainian', 'Urdu', 'Vietnamese'];
+
+/** Stored as one URL per line. */
+export const websiteList = (s) => (s ? String(s).split('\n').filter(Boolean) : []);
+export const websiteLabel = (url) => url.replace(/^https?:\/\//i, '').replace(/\/$/, '');

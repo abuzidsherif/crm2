@@ -236,3 +236,18 @@ tr.inactive td { opacity: 0.55; }
 .toasts { position: fixed; bottom: 18px; right: 18px; left: 18px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; z-index: 60; pointer-events: none; }
 .toast { background: #111827; color: #fff; padding: 12px 16px; border-radius: 10px; box-shadow: 0 10px 30px #0004; max-width: 420px; font-size: 14.5px; border-left: 4px solid var(--st-won); }
 .toast.bad { border-left-color: #ef4444; }
+
+/* ---------- Client type, language pairs, websites ---------- */
+.badge.type-lsp { background: color-mix(in srgb, #0d9488 15%, transparent); color: color-mix(in srgb, #0d9488 80%, var(--ink)); }
+.badge.type-direct { background: color-mix(in srgb, #db2777 13%, transparent); color: color-mix(in srgb, #db2777 80%, var(--ink)); }
+h1 .badge { font-size: 14px; vertical-align: middle; margin-left: 6px; }
+.profile { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 18px 32px; }
+.profile h2 { margin-bottom: 10px; }
+.chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.chips li { background: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 14px; font-weight: 500; }
+.links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.links a { overflow-wrap: anywhere; font-weight: 500; }
+.pairs-cell { font-size: 14px; max-width: 280px; }
+.pairs { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.pair-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) 44px; gap: 8px; align-items: center; width: 100%; }
+.pair-row .x { margin: 0; }

@@ -1,8 +1,29 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { STAGES, today } from './format.js';
+import { STAGES, today, CLIENT_TYPES, LANGUAGES } from './format.js';
 import { Field, FormModal } from './ui.jsx';
 import { useSession } from './session.js';
+
+/** Editable list of source → target language rows. */
+function LanguagePairs({ pairs, onChange }) {
+  const set = (i, k, v) => onChange(pairs.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
+  return (
+    <div className="pairs">
+      <datalist id="lang-options">{LANGUAGES.map((l) => <option key={l} value={l} />)}</datalist>
+      {pairs.map((p, i) => (
+        <div className="pair-row" key={i}>
+          <input aria-label={`Source language ${i + 1}`} list="lang-options" placeholder="From, e.g. English" value={p.source} onChange={(e) => set(i, 'source', e.target.value)} />
+          <span aria-hidden="true">→</span>
+          <input aria-label={`Target language ${i + 1}`} list="lang-options" placeholder="To, e.g. French" value={p.target} onChange={(e) => set(i, 'target', e.target.value)} />
+          <button type="button" className="x" aria-label={`Remove pair ${i + 1}`} onClick={() => onChange(pairs.filter((_, j) => j !== i))}>×</button>
+        </div>
+      ))}
+      <button type="button" className="btn ghost small" onClick={() => onChange([...pairs, { source: pairs.at(-1)?.source ?? '', target: '' }])}>
+        Add language pair
+      </button>
+    </div>
+  );
+}
 
 export function ClientForm({ client, onSaved, onClose }) {
   const { user } = useSession();
@@ -10,24 +31,37 @@ export function ClientForm({ client, onSaved, onClose }) {
   const [users, setUsers] = useState([]);
   useEffect(() => { if (isAdmin) api('users').then((u) => setUsers(u.filter((x) => +x.active))).catch(() => {}); }, [isAdmin]);
   const initial = client
-    ? { ...client, owner_id: client.owner_id ?? '' }
-    : { name: '', company: '', email: '', phone: '', country: '', notes: '', owner_id: user.id };
+    ? { ...client, owner_id: client.owner_id ?? '', client_type: client.client_type ?? '', websites: client.websites ?? '',
+        language_pairs: client.language_pairs?.length ? client.language_pairs : [{ source: '', target: '' }] }
+    : { name: '', company: '', client_type: '', websites: '', email: '', phone: '', country: '', notes: '', owner_id: user.id,
+        language_pairs: [{ source: '', target: '' }] };
   return (
     <FormModal
+      wide
       title={client ? 'Edit client' : 'New client'}
       initial={initial}
       submitLabel={client ? 'Save changes' : 'Add client'}
       onClose={onClose}
       onSubmit={async (v) => {
-        const body = { name: v.name, company: v.company, email: v.email, phone: v.phone, country: v.country, notes: v.notes };
+        const body = { name: v.name, company: v.company, email: v.email, phone: v.phone, country: v.country, notes: v.notes,
+          client_type: v.client_type, websites: v.websites, language_pairs: v.language_pairs };
         if (isAdmin) body.owner_id = v.owner_id === '' ? null : Number(v.owner_id);
         const r = client ? await api('clients/' + client.id, { method: 'PATCH', body }) : await api('clients', { method: 'POST', body });
         onSaved?.(client ? client.id : r.id);
       }}
     >
-      {(v, set) => (<>
+      {(v, set, setV) => (<>
         <Field label="Contact name"><input value={v.name ?? ''} onChange={set('name')} required maxLength={160} /></Field>
         <Field label="Company" hint="(optional)"><input value={v.company ?? ''} onChange={set('company')} maxLength={160} /></Field>
+        <Field label="Client type">
+          <select value={v.client_type} onChange={set('client_type')}>
+            <option value="">Not set</option>
+            {CLIENT_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
+          </select>
+        </Field>
+        <Field label="Websites" hint="(one per line)">
+          <textarea rows={2} value={v.websites} onChange={set('websites')} placeholder="example.com" />
+        </Field>
         <Field label="Email" hint="(optional)"><input type="email" value={v.email ?? ''} onChange={set('email')} /></Field>
         <Field label="Phone" hint="(optional)"><input type="tel" value={v.phone ?? ''} onChange={set('phone')} /></Field>
         <Field label="Country" hint="(optional)"><input value={v.country ?? ''} onChange={set('country')} /></Field>
@@ -39,6 +73,10 @@ export function ClientForm({ client, onSaved, onClose }) {
             </select>
           </Field>
         )}
+        <div className="field full">
+          <span>Language pairs</span>
+          <LanguagePairs pairs={v.language_pairs} onChange={(language_pairs) => setV((o) => ({ ...o, language_pairs }))} />
+        </div>
         <Field label="Notes" hint="(optional)" full><textarea rows={4} value={v.notes ?? ''} onChange={set('notes')} /></Field>
       </>)}
     </FormModal>

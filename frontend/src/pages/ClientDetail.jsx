@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { api } from '../api.js';
-import { STAGES, money, date, stageLabel } from '../format.js';
+import { STAGES, money, date, stageLabel, clientTypeLabel, websiteList, websiteLabel } from '../format.js';
 import { Confirm, Loading, StageBadge, useLoad, useToast } from '../ui.jsx';
 import { useSession } from '../session.js';
 import { ClientForm, DealForm, PurchaseForm } from '../forms.jsx';
@@ -39,7 +39,7 @@ export default function ClientDetail({ id }) {
       <a className="back" href="#/clients">← All clients</a>
       <header className="page-head">
         <div>
-          <h1>{c.name}</h1>
+          <h1>{c.name} {c.client_type && <span className={'badge type-' + c.client_type}>{clientTypeLabel(c.client_type)}</span>}</h1>
           <p className="muted">{[c.company, c.country].filter(Boolean).join(' · ') || 'No company recorded'}</p>
         </div>
         {edit && (
@@ -59,6 +59,23 @@ export default function ClientDetail({ id }) {
           {c.email ? <a href={'mailto:' + c.email}>{c.email}</a> : <small className="muted">No email</small>}
           {c.phone ? <a href={'tel:' + c.phone}>{c.phone}</a> : <small className="muted">No phone</small>}
           <small>Owner: {c.owner_name || 'Unassigned'}</small>
+        </div>
+      </section>
+
+      <section className="card profile">
+        <div>
+          <h2>Language pairs</h2>
+          {c.language_pairs.length ? (
+            <ul className="chips">{c.language_pairs.map((p) => <li key={p.source + '>' + p.target}>{p.source} → {p.target}</li>)}</ul>
+          ) : <p className="muted">None recorded.</p>}
+        </div>
+        <div>
+          <h2>Websites</h2>
+          {websiteList(c.websites).length ? (
+            <ul className="links">{websiteList(c.websites).map((w) => (
+              <li key={w}>{/^https?:\/\//i.test(w) ? <a href={w} target="_blank" rel="noopener noreferrer">{websiteLabel(w)}</a> : w}</li>
+            ))}</ul>
+          ) : <p className="muted">None recorded.</p>}
         </div>
       </section>
 
