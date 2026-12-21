@@ -20,6 +20,7 @@ set_exception_handler(function (Throwable $e) {
 
 require __DIR__ . '/lib/core.php';
 require __DIR__ . '/lib/auth.php';
+require __DIR__ . '/lib/roles.php';
 require __DIR__ . '/lib/users.php';
 require __DIR__ . '/lib/leads.php';
 require __DIR__ . '/lib/clients.php';
@@ -125,6 +126,12 @@ $routes = [
     'DELETE tasks/:id'    => fn() => tasks_delete($id),
 
     'GET dashboard'       => fn() => dashboard(),
+    'GET roles'           => fn() => roles_list(),
+    'POST roles'          => fn() => roles_create(),
+    'PATCH roles/:id'     => fn() => roles_update($id),
+    'DELETE roles/:id'    => fn() => roles_delete($id),
+    'GET notifications'   => fn() => notifications_list(),
+    'POST notifications/read' => fn() => notifications_read(),
     'GET activities'      => fn() => activities_list(),
     'POST activities'     => fn() => activities_create(),
     'PATCH activities/:id'  => fn() => activities_update($id),

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { OPEN_QUOTE_STATUSES as OPEN_STAGES, money, moneyShort, date, daysFromToday, quoteStatusLabel as stageLabel, parseDate } from '../format.js';
 import { Confirm, Loading, useLoad, StageBadge } from '../ui.jsx';
 import { api } from '../api.js';
-import { useSession } from '../session.js';
+import { useSession, can } from '../session.js';
 import { QuoteForm } from './Quotes.jsx';
 import { MyFollowUps } from './Activities.jsx';
 
@@ -10,9 +10,10 @@ export default function Dashboard() {
   const { user, sampleData, refresh } = useSession();
   const [removing, setRemoving] = useState(false);
   const isAdmin = user.role === 'admin';
+  const overview = can(user, 'reports');
   const [owner, setOwner] = useState('');
   const { data: d, error, reload } = useLoad('dashboard' + (owner ? '?owner=' + owner : ''));
-  const { data: users } = useLoad(isAdmin ? 'users' : 'me');
+  const { data: users } = useLoad(overview ? 'users' : 'me');
   const [adding, setAdding] = useState(false);
 
   if (!d) return <Loading error={error} onRetry={reload} />;
@@ -45,11 +46,11 @@ export default function Dashboard() {
         onClose={() => setRemoving(false)} onConfirm={async () => { await api('sample-data', { method: 'DELETE' }); await refresh(); reload(); }} />}
       <header className="page-head">
         <div>
-          <h1>{isAdmin && !owner ? 'Company overview' : 'Your sales'}</h1>
+          <h1>{overview && !owner ? 'Company overview' : 'Your sales'}</h1>
           <p className="muted">{new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
         </div>
         <div className="tools">
-          {isAdmin && Array.isArray(users) && (
+          {overview && Array.isArray(users) && (
             <select aria-label="Show figures for" value={owner} onChange={(e) => setOwner(e.target.value)}>
               <option value="">Whole team</option>
               {users.filter((u) => +u.active).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -156,7 +157,7 @@ export default function Dashboard() {
         </section>
       </div>
 
-      {isAdmin && !owner && d.reps.length > 0 && (
+      {overview && !owner && d.reps.length > 0 && (
         <section className="card">
           <h2>Team this month</h2>
           <div className="scroll">

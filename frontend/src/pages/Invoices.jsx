@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { money, date, today, mainCurrency, PAYMENT_METHODS } from '../format.js';
 import { Confirm, Field, FormModal, Loading, Modal, useLoad, useToast } from '../ui.jsx';
-import { useSession } from '../session.js';
+import { useSession, can } from '../session.js';
 import { ExportButton } from '../csv.jsx';
 import { Timeline } from './Activities.jsx';
 import { EmailComposer } from './Files.jsx';
@@ -23,7 +23,7 @@ const sumText = (list) => (list.length ? list.map(([c, a]) => money(a, false, c)
 /* ---------- Invoices list (client invoices and vendor invoices) ---------- */
 export default function Invoices() {
   const { user } = useSession();
-  const isAdmin = user.role === 'admin';
+  const isAdmin = can(user, 'vendor_invoices');
   const [kind, setKind] = useState('client');
   const { data, error, reload } = useLoad('invoices?kind=' + kind);
   const [status, setStatus] = useState('');
@@ -357,7 +357,7 @@ export function InvoiceDetail({ id }) {
         <p className="card note-ok no-print">Paid on {date(inv.paid_date)}{inv.payment_method && ' by ' + inv.payment_method}{inv.payment_note && ' · ' + inv.payment_note}</p>
       )}
       {inv.status === 'cancelled' && <p className="card note-off no-print">Cancelled. Its {vendor ? 'tasks' : 'projects'} are free to go on another invoice.</p>}
-      {!co.company_legal_name && user.role === 'admin' && (
+      {!co.company_legal_name && can(user, 'settings') && (
         <p className="card note-warn no-print">Your company details aren't filled in, so the invoice has no sender. Add them under <a href="#/lists">Lists → Company details</a>.</p>
       )}
 

@@ -7,8 +7,8 @@ function dashboard(): void
 {
     $u = require_login();
     // Admins see the whole company, salespeople their own numbers (even if they can browse all clients).
-    $scope = is_admin() ? '' : ' AND c.owner_id = ' . (int) $u['id'];
-    if (is_admin() && !empty($_GET['owner']) && ctype_digit((string) $_GET['owner'])) {
+    $scope = can('reports') ? '' : ' AND c.owner_id = ' . (int) $u['id'];
+    if (can('reports') && !empty($_GET['owner']) && ctype_digit((string) $_GET['owner'])) {
         $scope = ' AND c.owner_id = ' . (int) $_GET['owner'];
     }
 
@@ -56,7 +56,7 @@ function dashboard(): void
                        GROUP BY reason ORDER BY cnt DESC, total DESC LIMIT 6")->fetchAll();
 
     $reps = [];
-    if (is_admin()) {
+    if (can('reports')) {
         $reps = q("SELECT u.id, u.name,
                      (SELECT COALESCE(SUM($val),0) FROM quotes d JOIN clients c ON c.id = d.client_id
                        WHERE c.owner_id = u.id AND d.status IN ('draft','sent','negotiation')) open_value,

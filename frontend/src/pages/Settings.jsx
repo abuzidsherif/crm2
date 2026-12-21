@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { api } from '../api.js';
 import { useSession } from '../session.js';
-import { Field, Loading, useLoad, useToast } from '../ui.jsx';
+import { Confirm, Field, FormModal, Loading, useLoad, useToast } from '../ui.jsx';
 import { CompanySettings } from './Invoices.jsx';
 import { EmailLog } from './Files.jsx';
 
@@ -16,9 +16,9 @@ export const SETTINGS_TABS = [
   { id: 'log', label: 'Email log' },
 ];
 
-export default function Settings({ tab = 'company', extra = {} }) {
+export default function Settings({ tab = 'company' }) {
   const { user } = useSession();
-  const tabs = SETTINGS_TABS.filter((t) => t.id !== 'roles' || extra.roles);
+  const tabs = SETTINGS_TABS;
   if (!tabs.some((t) => t.id === tab)) tab = 'company';
   return (
     <>
@@ -37,7 +37,7 @@ export default function Settings({ tab = 'company', extra = {} }) {
       {tab === 'email' && <EmailSettings />}
       {tab === 'storage' && <StorageSettings />}
       {tab === 'portal' && <PortalSettings />}
-      {tab === 'roles' && extra.roles}
+      {tab === 'roles' && <RolesSettings />}
       {tab === 'log' && <EmailLog title="Every email sent from the CRM" />}
     </>
   );
@@ -186,5 +186,79 @@ function PortalSettings() {
         <p className="muted small">Each new email gives the vendor a fresh link. From a vendor's page you can turn their link off at any time.</p>
       </>)}
     </ConnForm>
+  );
+}
+
+/** Roles & permissions: what each kind of account may do. Super admins always have everything. */
+function RolesSettings() {
+  const { data, error, reload } = useLoad('roles');
+  const [modal, setModal] = useState(null);
+  const [del, setDel] = useState(null);
+  const toast = useToast();
+  if (!data) return <Loading error={error} onRetry={reload} />;
+  const groups = [...new Set(data.permissions.map((p) => p.group))];
+  const label = Object.fromEntries(data.permissions.map((p) => [p.id, p.label]));
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div><h2>Roles &amp; permissions</h2><p className="muted small">Everyone sees and edits their own clients, quotes, projects and tasks. A role adds wider access on top. Super admins have every permission.</p></div>
+        <button className="btn small" onClick={() => setModal({ name: '', description: '', perms: [] })}>New role</button>
+      </div>
+      <div className="role-list">
+        {data.roles.map((r) => (
+          <div key={r.id} className="role-item">
+            <div className="role-top">
+              <div><b>{r.name}</b> <small className="muted">· {r.members} {+r.members === 1 ? 'person' : 'people'}</small>{r.description && <small className="block muted">{r.description}</small>}</div>
+              <div className="row-actions">
+                <button className="link" onClick={() => setModal(r)}>Edit</button>
+                <button className="link danger" onClick={() => setDel(r)}>Delete</button>
+              </div>
+            </div>
+            <div className="chips">{r.perms.length ? r.perms.map((p) => <span key={p} className="chip">{label[p] || p}</span>) : <span className="muted small">Own records only</span>}</div>
+          </div>
+        ))}
+      </div>
+      {modal && (
+        <FormModal
+          wide
+          title={modal.id ? 'Edit role: ' + modal.name : 'New role'}
+          initial={{ name: modal.name, description: modal.description || '', perms: modal.perms || [] }}
+          onClose={() => setModal(null)}
+          onSubmit={async (v) => {
+            await api(modal.id ? 'roles/' + modal.id : 'roles', { method: modal.id ? 'PATCH' : 'POST', body: v });
+            toast('Role saved. People with this role get the change the next time a page loads.');
+            reload();
+          }}
+        >
+          {(v, set, setV) => (<>
+            <Field label="Role name"><input value={v.name} onChange={set('name')} required maxLength={80} /></Field>
+            <Field label="Description"><input value={v.description} onChange={set('description')} maxLength={300} placeholder="Who this is for" /></Field>
+            <div className="full perm-groups">
+              {groups.map((g) => (
+                <fieldset key={g} className="perm-group">
+                  <legend>{g}</legend>
+                  {data.permissions.filter((p) => p.group === g).map((p) => (
+                    <label key={p.id} className="check">
+                      <input type="checkbox" checked={v.perms.includes(p.id)}
+                        onChange={(e) => setV({ ...v, perms: e.target.checked ? [...v.perms, p.id] : v.perms.filter((x) => x !== p.id) })} />
+                      <span>{p.label}</span>
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
+            </div>
+          </>)}
+        </FormModal>
+      )}
+      {del && (
+        <Confirm
+          title={'Delete the ' + del.name + ' role?'}
+          text={+del.members ? `${del.members} ${+del.members === 1 ? 'person has' : 'people have'} this role. Move them to another role on the Team page first.` : 'Nobody has this role. It will be removed.'}
+          action="Delete role"
+          onClose={() => setDel(null)}
+          onConfirm={async () => { await api('roles/' + del.id, { method: 'DELETE' }); toast('Role deleted.'); reload(); }}
+        />
+      )}
+    </section>
   );
 }

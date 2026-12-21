@@ -29,7 +29,7 @@ function settings_get(): void
 
 function settings_update(): void
 {
-    require_admin();
+    require_perm('settings');
     $in = body();
     $lims = ['company_address' => 500, 'bank_details' => 2000, 'invoice_footer' => 1000, 'quote_terms' => 5000];
     foreach (COMPANY_KEYS as $k) {
@@ -55,8 +55,8 @@ function visible_invoice(int $id, bool $forWrite = false): array
 {
     $i = q('SELECT * FROM invoices WHERE id = ?', [$id])->fetch();
     if (!$i) json_fail('Invoice not found.', 404);
-    if ($i['kind'] === 'vendor') { if (!is_admin()) json_fail('Invoice not found.', 404); }
-    else visible_client((int) $i['client_id'], $forWrite);
+    if ($i['kind'] === 'vendor') { if (!can('vendor_invoices')) json_fail('Invoice not found.', 404); }
+    elseif (!can('invoices.all')) visible_client((int) $i['client_id'], $forWrite);
     return $i;
 }
 
@@ -64,9 +64,9 @@ function invoices_list(): void
 {
     $u = require_login();
     $kind = ($_GET['kind'] ?? 'client') === 'vendor' ? 'vendor' : 'client';
-    if ($kind === 'vendor') require_admin();
+    if ($kind === 'vendor') require_perm('vendor_invoices');
     $where = ['i.kind = ?']; $args = [$kind];
-    if ($kind === 'client' && !sees_all()) { $where[] = 'c.owner_id = ?'; $args[] = $u['id']; }
+    if ($kind === 'client' && !sees_all() && !can('invoices.all')) { $where[] = 'c.owner_id = ?'; $args[] = $u['id']; }
     if (!empty($_GET['client']) && ctype_digit((string) $_GET['client'])) { $where[] = 'i.client_id = ?'; $args[] = (int) $_GET['client']; }
     if (!empty($_GET['vendor']) && ctype_digit((string) $_GET['vendor'])) { $where[] = 'i.vendor_id = ?'; $args[] = (int) $_GET['vendor']; }
     $rows = q('SELECT i.id, i.kind, i.invoice_no, i.client_id, i.vendor_id, i.vendor_ref, i.status, i.issue_date, i.due_date, i.currency,
@@ -96,7 +96,7 @@ function invoices_get(int $id): void
     // Client PO numbers of the projects on it, for the printed invoice.
     $i['purchase_orders'] = array_values(array_unique(array_filter(array_column($i['lines'], 'purchase_order'))));
     $i['company'] = settings_all();
-    $i['can_edit'] = $i['kind'] === 'vendor' ? is_admin() : (is_admin() || (int) q('SELECT owner_id FROM clients WHERE id = ?', [$i['client_id']])->fetchColumn() === current_user()['id']);
+    $i['can_edit'] = $i['kind'] === 'vendor' ? can('vendor_invoices') : (edits_all() || can('invoices.all') || (int) q('SELECT owner_id FROM clients WHERE id = ?', [$i['client_id']])->fetchColumn() === current_user()['id']);
     json_out($i);
 }
 
@@ -119,7 +119,7 @@ function invoiceable(): void
         }
         json_out($rows);
     }
-    require_admin();
+    require_perm('vendor_invoices');
     $vid = (int) ($_GET['vendor'] ?? 0);
     $rows = q('SELECT t.id, t.task_type, t.title, t.status, t.source_lang, t.target_lang, t.due_date, p.id AS project_id, p.project_no,
                       p.title AS project_title, p.currency
@@ -266,7 +266,7 @@ function invoices_create(): void
         $inv['client_id'] = (int) ($in['client_id'] ?? 0);
         visible_client($inv['client_id'], true);
     } else {
-        require_admin();
+        require_perm('vendor_invoices');
         $inv['vendor_id'] = (int) ($in['vendor_id'] ?? 0);
         if (!q('SELECT 1 FROM vendors WHERE id = ?', [$inv['vendor_id']])->fetch()) json_fail('Choose a vendor.', 422);
     }

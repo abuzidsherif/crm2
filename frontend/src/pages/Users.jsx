@@ -20,13 +20,29 @@ function PasswordInput({ value, onChange, required }) {
   );
 }
 
+/** Form value 'admin' or 'r<id>' → API body. */
+const roleBody = (r) => (r === 'admin' ? { role: 'admin' } : { role: 'sales', role_id: Number(String(r).slice(1)) || null });
+
+function RoleSelect({ value, onChange, roles, disabled }) {
+  const { user: me } = useSession();
+  return (
+    <select value={value} onChange={onChange} disabled={disabled}>
+      {(roles || []).map((r) => <option key={r.id} value={'r' + r.id}>{r.name}{r.description ? ': ' + r.description : ''}</option>)}
+      {(me.role === 'admin' || value === 'admin') && <option value="admin">Super admin: full access to everything</option>}
+    </select>
+  );
+}
+
 export default function Users() {
   const { user: me } = useSession();
   const { data, error, reload } = useLoad('users');
+  const { data: roleData } = useLoad('roles');
+  const roles = roleData?.roles || [];
+  const defaultRole = 'r' + ((roles.find((r) => r.name === 'Sales') || roles[0] || {}).id || '');
   const [modal, setModal] = useState(null);
   const toast = useToast();
 
-  if (!data) return <Loading error={error} onRetry={reload} />;
+  if (!data || !roleData) return <Loading error={error} onRetry={reload} />;
   const active = data.filter((u) => +u.active);
 
   return (
@@ -34,9 +50,9 @@ export default function Users() {
       <header className="page-head">
         <div>
           <h1>Team accounts</h1>
-          <p className="muted">Only you, as super admin, can add people, change roles and reset passwords.</p>
+          <p className="muted">Add people, choose their role, reset passwords. What each role can do is set in Settings → Roles & permissions.</p>
         </div>
-        <div className="tools"><button className="btn" onClick={() => setModal({ kind: 'new' })}>Add salesperson</button></div>
+        <div className="tools"><button className="btn" onClick={() => setModal({ kind: 'new' })}>Add team member</button></div>
       </header>
 
       <section className="card flush">
@@ -47,7 +63,7 @@ export default function Users() {
               {data.map((u) => (
                 <tr key={u.id} className={+u.active ? '' : 'inactive'}>
                   <td data-l="Name"><b>{u.name}</b>{u.id === me.id && <small className="muted"> (you)</small>}<small className="block muted">{u.email}</small></td>
-                  <td data-l="Role">{+u.active ? (u.role === 'admin' ? <span className="badge admin">Super admin</span> : <span className="badge">Sales</span>) : <span className="badge off">Deactivated</span>}</td>
+                  <td data-l="Role">{+u.active ? (u.role === 'admin' ? <span className="badge admin">Super admin</span> : <span className="badge">{u.role_name || 'No role'}</span>) : <span className="badge off">Deactivated</span>}</td>
                   <td data-l="Clients" className="num">{u.clients}</td>
                   <td data-l="Open quotes" className="num">{u.open_quotes}</td>
                   <td data-l="Last sign-in">{u.last_login_at ? date(u.last_login_at) : <span className="muted">Never</span>}</td>
@@ -61,12 +77,12 @@ export default function Users() {
 
       {modal?.kind === 'new' && (
         <FormModal
-          title="Add salesperson"
+          title="Add team member"
           submitLabel="Create account"
-          initial={{ name: '', email: '', role: 'sales', password: makePassword() }}
+          initial={{ name: '', email: '', role: defaultRole, password: makePassword() }}
           onClose={() => setModal(null)}
           onSubmit={async (v) => {
-            await api('users', { method: 'POST', body: v });
+            await api('users', { method: 'POST', body: { ...v, ...roleBody(v.role) } });
             toast(`Account created for ${v.name}. Send them their email and password securely.`);
             reload();
           }}
@@ -75,10 +91,7 @@ export default function Users() {
             <Field label="Full name"><input value={v.name} onChange={set('name')} required /></Field>
             <Field label="Email (used to sign in)"><input type="email" value={v.email} onChange={set('email')} required /></Field>
             <Field label="Role">
-              <select value={v.role} onChange={set('role')}>
-                <option value="sales">Sales: sees and edits own clients</option>
-                <option value="admin">Super admin: full access</option>
-              </select>
+              <RoleSelect value={v.role} onChange={set('role')} roles={roles} />
             </Field>
             <Field label="Starting password" hint="(10+ characters)"><PasswordInput value={v.password} onChange={set('password')} required /></Field>
             <p className="hint full">Copy the password now and give it to them privately. They can change it under their name, bottom left.</p>
@@ -89,10 +102,10 @@ export default function Users() {
       {modal?.kind === 'edit' && (
         <FormModal
           title={'Edit ' + modal.item.name}
-          initial={{ name: modal.item.name, email: modal.item.email, role: modal.item.role, active: !!+modal.item.active, password: '', reassign_to: '' }}
+          initial={{ name: modal.item.name, email: modal.item.email, role: modal.item.role === 'admin' ? 'admin' : 'r' + (modal.item.role_id || ''), active: !!+modal.item.active, password: '', reassign_to: '' }}
           onClose={() => setModal(null)}
           onSubmit={async (v) => {
-            const body = { name: v.name, email: v.email, role: v.role, active: v.active };
+            const body = { name: v.name, email: v.email, active: v.active, ...(v.role !== (modal.item.role === 'admin' ? 'admin' : 'r' + (modal.item.role_id || '')) ? roleBody(v.role) : {}) };
             if (v.password) body.password = v.password;
             if (!v.active && v.reassign_to) body.reassign_to = Number(v.reassign_to);
             await api('users/' + modal.item.id, { method: 'PATCH', body });
@@ -106,10 +119,7 @@ export default function Users() {
               <Field label="Full name"><input value={v.name} onChange={set('name')} required /></Field>
               <Field label="Email"><input type="email" value={v.email} onChange={set('email')} required /></Field>
               <Field label="Role">
-                <select value={v.role} onChange={set('role')} disabled={self}>
-                  <option value="sales">Sales</option>
-                  <option value="admin">Super admin</option>
-                </select>
+                <RoleSelect value={v.role} onChange={set('role')} roles={roles} disabled={self || (modal.item.role === 'admin' && me.role !== 'admin')} />
               </Field>
               <Field label="New password" hint="(leave empty to keep)"><PasswordInput value={v.password} onChange={set('password')} /></Field>
               {!self && (

@@ -41,7 +41,7 @@ function tm_schemes_list(): void
 
 function tm_scheme_save(?int $id): void
 {
-    require_admin();
+    require_perm('lists');
     $in = body();
     $name = str_field($in, 'name', 'Name', true, 100);
     $bands = json_encode(tm_bands_field($in, false), JSON_UNESCAPED_UNICODE);
@@ -58,7 +58,7 @@ function tm_scheme_save(?int $id): void
 
 function tm_scheme_delete(int $id): void
 {
-    require_admin();
+    require_perm('lists');
     q('DELETE FROM tm_schemes WHERE id = ?', [$id]);   // saved analyses keep their own copy of the bands
     json_out(['ok' => true]);
 }

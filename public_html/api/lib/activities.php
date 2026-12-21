@@ -163,7 +163,9 @@ function activities_create(): void
     }
     $f = array_filter($f, fn($v) => $v !== null);
     q('INSERT INTO activities (' . implode(', ', array_keys($f)) . ') VALUES (' . implode(', ', array_fill(0, count($f), '?')) . ')', array_values($f));
-    json_out(['id' => (int) db()->lastInsertId()], 201);
+    $newId = (int) db()->lastInsertId();
+    if (!empty($f['assigned_to'])) notify_activity($newId);
+    json_out(['id' => $newId], 201);
 }
 
 function visible_activity(int $id): array
@@ -193,7 +195,17 @@ function activities_update(int $id): void
     if (array_key_exists('assigned_to', $in)) $f['assigned_to'] = assignee_field($in, $a['assigned_to'] ? (int) $a['assigned_to'] : null);
     if (!$f) json_fail('Nothing to change.', 422);
     q('UPDATE activities SET ' . implode(', ', array_map(fn($k) => "$k = ?", array_keys($f))) . ' WHERE id = ?', [...array_values($f), $id]);
+    if (!empty($f['assigned_to']) && (int) $f['assigned_to'] !== (int) $a['assigned_to']) notify_activity($id);
     json_out(['ok' => true]);
+}
+
+function notify_activity(int $id): void
+{
+    $a = q(ACTIVITY_SELECT . ' WHERE a.id = ?', [$id])->fetch();
+    if (!$a || !$a['assigned_to']) return;
+    $link = $a['quote_id'] ? '#/quotes/' . $a['quote_id'] : ($a['project_id'] ? '#/projects/' . $a['project_id'] : ($a['client_id'] ? '#/clients/' . $a['client_id'] : ($a['vendor_id'] ? '#/vendors/' . $a['vendor_id'] : '#/follow-ups')));
+    notify((int) $a['assigned_to'], current_user()['name'] . ' gave you a follow-up: ' . $a['subject'] . ($a['client_name'] ? ' (' . $a['client_name'] . ')' : ''), $link,
+           $a['due_at'] ? 'Due ' . date('j M Y, H:i', strtotime($a['due_at'])) : null);
 }
 
 function activities_delete(int $id): void
@@ -241,8 +253,8 @@ function search(): void
                     WHERE $projWho AND (p.title LIKE ? OR p.purchase_order LIKE ? OR c.name LIKE ?" . ($num !== '' ? ' OR p.project_no = ' . (int) $num : '') . ")
                     ORDER BY p.created_at DESC LIMIT 6", [$l, $l, $l])->fetchAll();
 
-    $invKind = is_admin() ? '1 = 1' : "i.kind = 'client'";
-    $invOwn = $seeAll ? '1 = 1' : 'c.owner_id = ' . $me;
+    $invKind = can('vendor_invoices') ? '1 = 1' : "i.kind = 'client'";
+    $invOwn = $seeAll || can('invoices.all') ? '1 = 1' : 'c.owner_id = ' . $me;
     $invoices = q("SELECT i.id, i.kind, i.invoice_no, i.status, i.total, i.currency, COALESCE(c.name, v.name) AS party
                      FROM invoices i LEFT JOIN clients c ON c.id = i.client_id LEFT JOIN vendors v ON v.id = i.vendor_id
                     WHERE $invKind AND (i.kind = 'vendor' OR $invOwn) AND (i.invoice_no LIKE ? OR i.vendor_ref LIKE ? OR c.name LIKE ? OR v.name LIKE ?)

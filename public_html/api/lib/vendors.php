@@ -27,7 +27,7 @@ function vendor_fields(array $in): array
         'notes'           => str_field($in, 'notes', 'Notes', false, 10000),
     ];
     // Bank and payment details are for admins only.
-    if (is_admin() && array_key_exists('payment_details', $in)) $f['payment_details'] = str_field($in, 'payment_details', 'Payment details', false, 5000);
+    if (can('vendor_invoices') && array_key_exists('payment_details', $in)) $f['payment_details'] = str_field($in, 'payment_details', 'Payment details', false, 5000);
     return $f;
 }
 
@@ -77,7 +77,7 @@ function vendors_get(int $id): void
 {
     $u = require_login();
     $v = vendor_row($id);
-    if (!is_admin()) unset($v['payment_details']);
+    if (!can('vendor_invoices')) unset($v['payment_details']);
     $v['rates'] = q('SELECT source_lang AS source, target_lang AS target, service, unit, rate, currency FROM vendor_rates
                       WHERE vendor_id = ? ORDER BY source_lang, target_lang, service', [$id])->fetchAll();
     // Their tasks, limited to projects this person may see.
@@ -94,13 +94,15 @@ function vendors_get(int $id): void
     $s = q('SELECT ROUND(AVG(rating), 1) avg_rating, COUNT(rating) rated, COUNT(*) cnt FROM project_tasks
              WHERE vendor_id = ? AND status <> "cancelled"', [$id])->fetch();
     $v += $s;
-    $v['can_delete'] = is_admin();
+    $v['can_delete'] = can('vendors.manage');
+    $v['can_edit'] = can('vendors.manage');
+    $v['can_pay'] = can('vendor_invoices');
     json_out($v);
 }
 
 function vendors_create(): void
 {
-    $u = require_login();
+    $u = require_perm('vendors.manage');
     $in = body();
     $f = vendor_fields($in);
     $f['created_by'] = $u['id'];
@@ -115,7 +117,7 @@ function vendors_create(): void
 
 function vendors_update(int $id): void
 {
-    require_login();
+    require_perm('vendors.manage');
     vendor_row($id);
     $in = body();
     $f = vendor_fields($in);
@@ -130,7 +132,7 @@ function vendors_update(int $id): void
 
 function vendors_delete(int $id): void
 {
-    require_admin();
+    require_perm('vendors.manage');
     vendor_row($id);
     q('DELETE FROM vendors WHERE id = ?', [$id]);   // their tasks stay, without a vendor
     documents_sweep();

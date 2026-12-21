@@ -56,7 +56,7 @@ function auth_logout(): void
 function auth_me(): void
 {
     json_out([
-        'user'     => current_user(),
+        'user'     => current_user() ? current_user() + ['perms' => is_admin() ? array_keys(PERMISSIONS) : user_perms()] : null,
         'csrf'     => $_SESSION['csrf'],
         'currency' => cfg('currency', 'USD'),
         'company'  => cfg('company_name', 'CRM'),

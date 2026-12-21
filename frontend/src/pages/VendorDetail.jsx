@@ -4,7 +4,7 @@ import { money, date, stars, vendorStatusLabel, vendorTypeLabel, websiteLabel, t
 import { Confirm, Loading, useLoad } from '../ui.jsx';
 import { VendorForm } from '../forms.jsx';
 import { InvoicesSection } from './Invoices.jsx';
-import { useSession } from '../session.js';
+import { useSession, can } from '../session.js';
 import { Timeline } from './Activities.jsx';
 import { Documents, EmailComposer } from './Files.jsx';
 
@@ -36,7 +36,7 @@ export default function VendorDetail({ id }) {
         </div>
         <div className="tools">
           <button className="btn ghost" onClick={() => setModal('email')}>Email</button>
-          <button className="btn ghost" onClick={() => setModal('edit')}>Edit vendor</button>
+          <button className="btn ghost" onClick={() => setModal('edit')} hidden={v.can_edit === false}>Edit vendor</button>
           {v.can_delete && <button className="btn ghost danger-text" onClick={() => setModal('delete')}>Delete</button>}
         </div>
       </header>
@@ -124,7 +124,7 @@ export default function VendorDetail({ id }) {
 
       <Documents owner="vendor" id={v.id} hint="CV, NDA, certificates, test results…" />
 
-      {user.role === 'admin' && <InvoicesSection kind="vendor" partyId={v.id} canCreate />}
+      {can(user, 'vendor_invoices') && <InvoicesSection kind="vendor" partyId={v.id} canCreate />}
 
       {modal === 'email' && <EmailComposer kind="vendor" id={v.id} onClose={() => setModal(null)} />}
       {modal === 'edit' && <VendorForm vendor={v} onClose={() => setModal(null)} onSaved={reload} />}

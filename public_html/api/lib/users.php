@@ -8,41 +8,55 @@ if (!defined('CRM')) { http_response_code(404); exit; }
 function users_list(): void
 {
     $u = require_login();
-    if ($u['role'] !== 'admin') {
+    if (!can('team')) {
         // Salespeople get a minimal list, only to show names.
-        json_out(q('SELECT id, name FROM users WHERE active = 1 ORDER BY name')->fetchAll());
+        json_out(q('SELECT id, name, active FROM users WHERE active = 1 ORDER BY name')->fetchAll());
     }
     $rows = q(
-        'SELECT u.id, u.name, u.email, u.role, u.active, u.created_at, u.last_login_at,
+        'SELECT u.id, u.name, u.email, u.role, u.role_id, r.name AS role_name, u.active, u.created_at, u.last_login_at,
                 (SELECT COUNT(*) FROM clients c WHERE c.owner_id = u.id) AS clients,
                 (SELECT COUNT(*) FROM quotes d JOIN clients c ON c.id = d.client_id
                   WHERE c.owner_id = u.id AND d.status IN ("draft","sent","negotiation")) AS open_quotes
-           FROM users u ORDER BY u.active DESC, u.role, u.name'
+           FROM users u LEFT JOIN roles r ON r.id = u.role_id ORDER BY u.active DESC, u.role, u.name'
     )->fetchAll();
     json_out($rows);
 }
 
+/** From input: role 'admin' (Super admin, only a Super admin may give it) or a role_id. */
+function role_choice(array $in): array
+{
+    if (($in['role'] ?? '') === 'admin') {
+        if (!is_admin()) json_fail('Only a Super admin can make someone a Super admin.', 403);
+        return ['admin', null];
+    }
+    $rid = (int) ($in['role_id'] ?? 0);
+    if (!$rid) $rid = (int) q("SELECT id FROM roles WHERE name = 'Sales'")->fetchColumn();
+    if (!q('SELECT 1 FROM roles WHERE id = ?', [$rid])->fetch()) json_fail('Choose a role.', 422);
+    return ['sales', $rid];
+}
+
 function users_create(): void
 {
-    require_admin();
+    require_perm('team');
     $in    = body();
     $name  = str_field($in, 'name', 'Name', true, 120);
     $email = email_field($in, 'email', 'Email', true);
-    $role  = ($in['role'] ?? 'sales') === 'admin' ? 'admin' : 'sales';
+    [$role, $roleId] = role_choice($in);
     $pass  = validate_password($in['password'] ?? '');
 
     if (q('SELECT 1 FROM users WHERE email = ?', [$email])->fetch()) json_fail('An account with this email already exists.', 422);
-    q('INSERT INTO users (name, email, role, password_hash) VALUES (?, ?, ?, ?)',
-        [$name, $email, $role, password_hash($pass, PASSWORD_DEFAULT)]);
+    q('INSERT INTO users (name, email, role, role_id, password_hash) VALUES (?, ?, ?, ?, ?)',
+        [$name, $email, $role, $roleId, password_hash($pass, PASSWORD_DEFAULT)]);
     json_out(['id' => (int) db()->lastInsertId()], 201);
 }
 
 function users_update(int $id): void
 {
-    $me = require_admin();
+    $me = require_perm('team');
     $in = body();
     $u  = q('SELECT * FROM users WHERE id = ?', [$id])->fetch();
     if (!$u) json_fail('User not found.', 404);
+    if ($u['role'] === 'admin' && !is_admin()) json_fail('Only a Super admin can change a Super admin account.', 403);
 
     $sets = [];
     $args = [];
@@ -52,10 +66,11 @@ function users_update(int $id): void
         if (q('SELECT 1 FROM users WHERE email = ? AND id <> ?', [$email, $id])->fetch()) json_fail('An account with this email already exists.', 422);
         $sets[] = 'email = ?'; $args[] = $email;
     }
-    if (array_key_exists('role', $in)) {
-        $role = $in['role'] === 'admin' ? 'admin' : 'sales';
-        if ($id === $me['id'] && $role !== 'admin') json_fail("You can't remove your own admin rights.", 422);
+    if (array_key_exists('role', $in) || array_key_exists('role_id', $in)) {
+        [$role, $roleId] = role_choice($in);
+        if ($id === $me['id'] && $u['role'] === 'admin' && $role !== 'admin') json_fail("You can't remove your own Super admin rights.", 422);
         $sets[] = 'role = ?'; $args[] = $role;
+        $sets[] = 'role_id = ?'; $args[] = $roleId;
     }
     if (array_key_exists('active', $in)) {
         $active = $in['active'] ? 1 : 0;

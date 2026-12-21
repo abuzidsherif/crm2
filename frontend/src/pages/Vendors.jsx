@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
+import { useSession, can } from '../session.js';
 import { date, stars, VENDOR_STATUSES, VENDOR_TYPES, vendorStatusLabel, vendorTypeLabel, LANGUAGES } from '../format.js';
 import { Loading, useLoad } from '../ui.jsx';
 import { VendorForm } from '../forms.jsx';
 import { ExportButton } from '../csv.jsx';
 
 export default function Vendors() {
+  const { user } = useSession();
   const { data, error, reload } = useLoad('vendors');
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('');
@@ -54,7 +56,7 @@ export default function Vendors() {
             ['Email', (v) => v.email], ['Mobile', (v) => v.mobile_phone], ['Country', (v) => v.country], ['Native language', (v) => v.native_language],
             ['Rates', (v) => (v.rates || []).map((r) => `${r.source} → ${r.target} ${r.service} ${Number(r.rate)} ${r.currency || v.currency || ''}/${r.unit}`).join('; ')],
             ['Tasks', (v) => v.task_count], ['Open tasks', (v) => v.open_tasks], ['Average rating', (v) => (v.avg_rating ? Number(v.avg_rating).toFixed(1) : '')], ['Last task', (v) => v.last_task]]} />
-          <button className="btn" onClick={() => setAdding(true)}>New vendor</button>
+          {can(user, 'vendors.manage') && <button className="btn" onClick={() => setAdding(true)}>New vendor</button>}
         </div>
       </header>
 
@@ -62,7 +64,7 @@ export default function Vendors() {
         <div className="card empty">
           <h2>No vendors yet</h2>
           <p className="muted">Add the freelance linguists and agencies you work with, with their language pairs and rates.</p>
-          <button className="btn" onClick={() => setAdding(true)}>Add a vendor</button>
+          {can(user, 'vendors.manage') && <button className="btn" onClick={() => setAdding(true)}>Add a vendor</button>}
         </div>
       ) : (
         <section className="card flush">

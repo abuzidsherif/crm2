@@ -112,7 +112,7 @@ function save_language_pairs(int $clientId, array $pairs): void
 function owner_from_input(array $in, ?int $fallback): ?int
 {
     $u = current_user();
-    if (!is_admin()) return $u['id'];
+    if (!edits_all()) return $u['id'];
     if (!array_key_exists('owner_id', $in)) return $fallback ?? $u['id'];
     if ($in['owner_id'] === null || $in['owner_id'] === '') return null;
     $id = (int) $in['owner_id'];
@@ -197,7 +197,7 @@ function clients_get(int $id): void
     $c['projects'] = array_map('project_row',
         q(project_select() . ' WHERE p.client_id = ? ORDER BY p.project_no DESC', [$id])->fetchAll());
     $c['main_currency'] = cfg('currency', 'USD');
-    $c['can_edit'] = is_admin() || (int) $c['owner_id'] === current_user()['id'];
+    $c['can_edit'] = edits_all() || (int) $c['owner_id'] === current_user()['id'];
     json_out($c);
 }
 
@@ -218,6 +218,7 @@ function clients_create(): void
     save_language_pairs($id, $pairs);
     log_event('Added to the CRM', ['client_id' => $id]);
     db()->commit();
+    if (!empty($f['owner_id'])) notify((int) $f['owner_id'], current_user()['name'] . ' gave you ' . ($f['lead_status'] === 'converted' ? 'a new client: ' : 'a new lead: ') . $f['name'], '#/clients/' . $id);
     json_out(['id' => $id], 201);
 }
 
@@ -227,7 +228,7 @@ function clients_update(int $id): void
     $c  = visible_client($id, true);
     $in = body();
     $f  = client_fields($in, true);
-    if (is_admin() && array_key_exists('owner_id', $in)) $f['owner_id'] = owner_from_input($in, $c['owner_id'] ? (int) $c['owner_id'] : null);
+    if (edits_all() && array_key_exists('owner_id', $in)) $f['owner_id'] = owner_from_input($in, $c['owner_id'] ? (int) $c['owner_id'] : null);
     $pairs = language_pairs_field($in);
     if (isset($f['lead_status']) && $f['lead_status'] !== $c['lead_status']) {
         $f['converted_at'] = $f['lead_status'] === 'converted' ? date('Y-m-d H:i:s') : null;
@@ -239,6 +240,9 @@ function clients_update(int $id): void
     }
     if ($pairs !== null) save_language_pairs($id, $pairs);
     db()->commit();
+    if (!empty($f['owner_id']) && (int) $f['owner_id'] !== (int) $c['owner_id']) {
+        notify((int) $f['owner_id'], current_user()['name'] . ' gave you ' . ($c['lead_status'] === 'converted' ? 'the client ' : 'the lead ') . $c['name'], '#/clients/' . $id);
+    }
     json_out(['ok' => true]);
 }
 

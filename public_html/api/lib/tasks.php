@@ -155,7 +155,7 @@ function task_refresh_cost(int $taskId): void
 function can_edit_task_project(array $t): bool
 {
     $owner = q('SELECT c.owner_id FROM projects p JOIN clients c ON c.id = p.client_id WHERE p.id = ?', [$t['project_id']])->fetchColumn();
-    return is_admin() || (int) $owner === current_user()['id'];
+    return edits_all() || can('projects.all') || (int) $owner === current_user()['id'];
 }
 
 /** The assignee and the project's manager may update a task's status even when the client isn't theirs. */
@@ -198,12 +198,23 @@ function tasks_get(int $id): void
     json_out($t);
 }
 
+/** Notify about a task: its assignee by default. */
+function notify_task(int $taskId, string $what, ?int $to = null, ?string $body = null): void
+{
+    $t = q('SELECT t.id, t.task_type, t.title, t.source_lang, t.target_lang, t.assignee_user_id, p.project_no FROM project_tasks t JOIN projects p ON p.id = t.project_id WHERE t.id = ?', [$taskId])->fetch();
+    if (!$t) return;
+    $name = trim(($t['title'] ?: $t['task_type']) . ($t['source_lang'] ? " {$t['source_lang']} → {$t['target_lang']}" : ''));
+    notify($to ?? (int) $t['assignee_user_id'], current_user()['name'] . " $what: $name (project #{$t['project_no']})", '#/tasks/' . $taskId, $body);
+}
+
 function task_comments_create(int $taskId): void
 {
     require_login();
     visible_task($taskId, true);
     $body = str_field(body(), 'body', 'Comment', true, 10000);
     q('INSERT INTO task_comments (task_id, body, author_id) VALUES (?, ?, ?)', [$taskId, $body, current_user()['id']]);
+    $w = q('SELECT t.assignee_user_id, p.manager_id, c.owner_id FROM project_tasks t JOIN projects p ON p.id = t.project_id JOIN clients c ON c.id = p.client_id WHERE t.id = ?', [$taskId])->fetch();
+    foreach (array_unique(array_filter([$w['assignee_user_id'], $w['manager_id'], $w['owner_id']])) as $who) notify_task($taskId, 'commented on a task', (int) $who, mb_substr($body, 0, 200));
     json_out(['id' => (int) db()->lastInsertId()], 201);
 }
 
@@ -228,7 +239,7 @@ function productivity_list(): void
 
 function productivity_save(?int $id): void
 {
-    require_admin();
+    require_perm('lists');
     $in = body();
     $service = str_field($in, 'service', 'Service', true, 80);
     $wph = str_replace([',', ' '], '', (string) ($in['words_per_hour'] ?? ''));
@@ -245,7 +256,7 @@ function productivity_save(?int $id): void
 
 function productivity_delete(int $id): void
 {
-    require_admin();
+    require_perm('lists');
     q('DELETE FROM productivity WHERE id = ?', [$id]);
     json_out(['ok' => true]);
 }
@@ -256,7 +267,7 @@ function tasks_list(): void
     $u = require_login();
     $args = [];
     $where = '';
-    if (!sees_all()) {
+    if (!sees_all() && !can('projects.all')) {
         $where = 'WHERE (c.owner_id = ? OR t.assignee_user_id = ? OR p.manager_id = ?)';
         $args = [$u['id'], $u['id'], $u['id']];
     }
@@ -274,7 +285,7 @@ function tasks_list(): void
                 LIMIT 5000", $args)->fetchAll();
     foreach ($rows as &$t) {
         $t['overdue']  = task_overdue($t, $t['time_zone']);
-        $t['can_edit'] = is_admin() || (int) $t['owner_id'] === $u['id'];
+        $t['can_edit'] = edits_all() || can('projects.all') || (int) $t['owner_id'] === $u['id'];
         $t['can_set_status'] = $t['can_edit'] || (int) $t['assignee_user_id'] === $u['id'] || (int) $t['manager_id'] === $u['id'];
         unset($t['owner_id']);
     }
@@ -299,6 +310,7 @@ function tasks_create(): void
     $id = (int) db()->lastInsertId();
     if ($services) save_task_services($id, $services);
     db()->commit();
+    if (!empty($f['assignee_user_id'])) notify_task($id, 'assigned you a task');
     json_out(['id' => $id], 201);
 }
 
@@ -320,6 +332,12 @@ function tasks_update(int $id): void
     }
     if ($services !== null) save_task_services($id, $services);
     db()->commit();
+    if (!empty($f['assignee_user_id']) && (int) $f['assignee_user_id'] !== (int) $t['assignee_user_id']) notify_task($id, 'assigned you a task');
+    if (isset($f['status']) && $f['status'] !== $t['status'] && in_array($f['status'], ['done', 'on_hold', 'cancelled'], true)) {
+        $pm = q('SELECT p.manager_id, c.owner_id FROM projects p JOIN clients c ON c.id = p.client_id WHERE p.id = ?', [$t['project_id']])->fetch();
+        $label = ['done' => 'marked done', 'on_hold' => 'put on hold', 'cancelled' => 'cancelled'][$f['status']];
+        foreach (array_unique(array_filter([$pm['manager_id'], $pm['owner_id']])) as $who) notify_task($id, $label . ' a task', (int) $who);
+    }
     json_out(['ok' => true]);
 }
 

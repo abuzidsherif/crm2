@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { QUOTE_STATUSES, OPEN_QUOTE_STATUSES, quoteStatusLabel, money, date, today, daysFromToday, mainCurrency, LANGUAGES, SERVICES, PRICE_UNITS } from '../format.js';
 import { Confirm, Field, FormModal, Loading, Modal, useLoad, useToast } from '../ui.jsx';
-import { useSession } from '../session.js';
+import { useSession, can } from '../session.js';
 import { ExportButton } from '../csv.jsx';
 import { LostReasonForm, Timeline } from './Activities.jsx';
 import { EmailComposer } from './Files.jsx';
@@ -186,7 +186,7 @@ export function QuoteForm({ quote, clientId, onClose, onSaved }) {
   useEffect(() => { api('settings').then(setSettings).catch(() => setSettings({})); }, []);
   useEffect(() => {
     if (editing || clientId) return;
-    api('clients').then((cs) => setClients(user.role === 'admin' ? cs : cs.filter((c) => c.owner_id === user.id))).catch(() => setClients([]));
+    api('clients').then((cs) => setClients(can(user, 'clients.edit_all') ? cs : cs.filter((c) => c.owner_id === user.id))).catch(() => setClients([]));
   }, [editing, clientId, user]);
   if (!settings) return <Modal title="Quote" onClose={onClose}><p className="muted">Loading…</p></Modal>;
 

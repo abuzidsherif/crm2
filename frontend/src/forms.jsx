@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { TASK_LINE_KINDS, VENDOR_TYPES, VENDOR_STATUSES, PAYMENT_METHODS, stars, today, CLIENT_TYPES, LEAD_STATUSES, COMPANY_SIZES, REGIONS, LOOKUP_KINDS, LANGUAGES, PROJECT_STATUSES, SERVICES, PRICE_UNITS, INDUSTRIES, TASK_STATUSES, money, mainCurrency, timeZones, localTimeZone, hhmm } from './format.js';
 import { Field, FormModal } from './ui.jsx';
-import { useSession } from './session.js';
+import { useSession, can } from './session.js';
 
 /** Editable list of language pairs, each with an optional service and agreed rate. */
 function LanguagePairs({ pairs, onChange, defaultCurrency }) {
@@ -78,7 +78,7 @@ function DuplicateWarning({ v, exceptId }) {
 
 export function ClientForm({ client, lead = false, onSaved, onClose }) {
   const { user } = useSession();
-  const isAdmin = user.role === 'admin';
+  const isAdmin = can(user, 'clients.edit_all');
   const lookups = useLookups();
   const [users, setUsers] = useState([]);
   useEffect(() => { if (isAdmin) api('users').then((u) => setUsers(u.filter((x) => +x.active))).catch(() => {}); }, [isAdmin]);
@@ -276,7 +276,7 @@ export function ProjectForm({ project, clientId, onSaved, onClose }) {
   useEffect(() => { api('users').then((u) => setUsers(u.filter((x) => x.active === undefined || +x.active))).catch(() => {}); }, []);
   useEffect(() => {
     if (!project && !clientId) {
-      api('clients').then((cs) => setClients(user.role === 'admin' ? cs : cs.filter((c) => c.owner_id === user.id))).catch(() => setClients([]));
+      api('clients').then((cs) => setClients(can(user, 'clients.edit_all') || can(user, 'projects.all') ? cs : cs.filter((c) => c.owner_id === user.id))).catch(() => setClients([]));
     }
   }, [project, clientId, user]);
   const main = mainCurrency();
@@ -596,7 +596,7 @@ export function TaskLinesForm({ task, vendorRates = [], onSaved, onClose }) {
 /** Add or edit a vendor (freelance linguist or agency). */
 export function VendorForm({ vendor, onSaved, onClose }) {
   const { user } = useSession();
-  const isAdmin = user.role === 'admin';
+  const isAdmin = can(user, 'vendor_invoices');
   const keys = ['name', 'company', 'vendor_type', 'status', 'email', 'mobile_phone', 'office_phone', 'country', 'native_language', 'address',
     'billing_address', 'website', 'linkedin', 'currency', 'payment_method', 'payment_details', 'notes'];
   const initial = Object.fromEntries(keys.map((k) => [k, vendor?.[k] ?? '']));

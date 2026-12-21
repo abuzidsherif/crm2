@@ -16,7 +16,7 @@ export default function Account() {
       <header className="page-head">
         <div>
           <h1>Your account</h1>
-          <p className="muted">{user.name} · {user.email} · {user.role === 'admin' ? 'Super admin' : 'Sales'}</p>
+          <p className="muted">{user.name} · {user.email} · {user.role === 'admin' ? 'Super admin' : user.role_name || 'Team member'}</p>
         </div>
         <div className="tools"><button className="btn ghost" onClick={signOut}>Sign out</button></div>
       </header>

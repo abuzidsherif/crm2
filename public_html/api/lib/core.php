@@ -162,9 +162,11 @@ function current_user(): ?array
     if ($user !== false) return $user;
     $user = null;
     if (!empty($_SESSION['uid'])) {
-        $u = q('SELECT id, name, email, role, active FROM users WHERE id = ?', [$_SESSION['uid']])->fetch();
+        $u = q('SELECT u.id, u.name, u.email, u.role, u.role_id, u.active, r.name AS role_name FROM users u LEFT JOIN roles r ON r.id = u.role_id WHERE u.id = ?', [$_SESSION['uid']])->fetch();
         if ($u && (int) $u['active'] === 1) {
             $u['id'] = (int) $u['id'];
+            $u['role_id'] = $u['role_id'] !== null ? (int) $u['role_id'] : null;
+            if ($u['role'] === 'admin') $u['role_name'] = 'Super admin';
             unset($u['active']);
             $user = $u;
         } else {
@@ -213,7 +215,13 @@ function require_perm(string $perm): array
 
 function sees_all(): bool
 {
-    return is_admin() || (bool) cfg('sales_see_all_clients', false);
+    return is_admin() || (bool) cfg('sales_see_all_clients', false) || can('clients.view_all') || can('clients.edit_all');
+}
+
+/** May change any client, quote and project, not only their own. */
+function edits_all(): bool
+{
+    return is_admin() || can('clients.edit_all');
 }
 
 /**
@@ -226,6 +234,6 @@ function visible_client(int $id, bool $forWrite = false): array
     if (!$c) json_fail('Client not found.', 404);
     $u = current_user();
     $owns = (int) $c['owner_id'] === $u['id'];
-    if (!is_admin() && !$owns && ($forWrite || !sees_all())) json_fail('Client not found.', 404);
+    if (!edits_all() && !$owns && ($forWrite || !sees_all())) json_fail('Client not found.', 404);
     return $c;
 }

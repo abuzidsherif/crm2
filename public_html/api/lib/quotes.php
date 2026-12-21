@@ -31,7 +31,7 @@ function quote_row(array $r, int $uid): array
 {
     $r['currency'] = $r['currency'] ?: cfg('currency', 'USD');
     $r['expired'] = quote_expired($r);
-    $r['can_edit'] = is_admin() || (int) $r['owner_id'] === $uid;
+    $r['can_edit'] = edits_all() || (int) $r['owner_id'] === $uid;
     return $r;
 }
 
@@ -155,6 +155,8 @@ function quote_set_status(array $q, string $status, array $in = []): ?int
         $had = q('SELECT 1 FROM projects WHERE quote_id = ?', [$q['id']])->fetch();
         $pid = project_from_quote((int) $q['id']);
         convert_on_win((int) $q['client_id']);
+        $owner = q('SELECT owner_id, name FROM clients WHERE id = ?', [$q['client_id']])->fetch();
+        notify((int) $owner['owner_id'], current_user()['name'] . " marked quote {$q['quote_no']} accepted ({$owner['name']})", '#/quotes/' . $q['id']);
         return $had ? null : $pid;       // only a new project counts
     }
     return null;

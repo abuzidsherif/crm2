@@ -73,7 +73,7 @@ function lookup_name(array $in, string $kind, ?int $exceptId = null): string
 
 function lookups_create(): void
 {
-    require_admin();
+    require_perm('lists');
     $in = body();
     $kind = enum_field($in, 'kind', LOOKUP_KINDS, 'List');
     if ($kind === null) json_fail('Choose a list.', 422);
@@ -83,7 +83,7 @@ function lookups_create(): void
 
 function lookups_update(int $id): void
 {
-    require_admin();
+    require_perm('lists');
     $row = q('SELECT * FROM lookups WHERE id = ?', [$id])->fetch();
     if (!$row) json_fail('Not found.', 404);
     q('UPDATE lookups SET name = ? WHERE id = ?', [lookup_name(body(), $row['kind'], $id), $id]);
@@ -92,7 +92,7 @@ function lookups_update(int $id): void
 
 function lookups_delete(int $id): void
 {
-    require_admin();
+    require_perm('lists');
     q('DELETE FROM lookups WHERE id = ?', [$id]);   // clients using it keep everything else; the field becomes empty
     json_out(['ok' => true]);
 }

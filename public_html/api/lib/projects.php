@@ -44,7 +44,7 @@ function project_row(array $p): array
 {
     $p['overdue']  = project_overdue($p);
     $p['currency'] = $p['currency'] ?: cfg('currency', 'USD');
-    $p['can_edit'] = is_admin() || (int) $p['owner_id'] === current_user()['id'];
+    $p['can_edit'] = edits_all() || can('projects.all') || (int) $p['owner_id'] === current_user()['id'];
     unset($p['legacy_purchase_id']);
     return $p;
 }
@@ -61,6 +61,7 @@ function visible_project(int $id, bool $forWrite): array
 {
     $p = q('SELECT * FROM projects WHERE id = ?', [$id])->fetch();
     if (!$p) json_fail('Project not found.', 404);
+    if (can('projects.all')) return $p;
     if (!$forWrite && works_on_project($p)) return $p;
     visible_client((int) $p['client_id'], $forWrite);
     return $p;
@@ -193,7 +194,7 @@ function projects_list(): void
     $u = require_login();
     $where = [];
     $args = [];
-    if (!sees_all()) {
+    if (!sees_all() && !can('projects.all')) {
         $where[] = '(c.owner_id = ? OR p.manager_id = ? OR EXISTS (SELECT 1 FROM project_tasks t WHERE t.project_id = p.id AND t.assignee_user_id = ?))';
         array_push($args, $u['id'], $u['id'], $u['id']);
     }
@@ -228,7 +229,7 @@ function projects_create(): void
     $u  = require_login();
     $in = body();
     $clientId = (int) ($in['client_id'] ?? 0);
-    visible_client($clientId, true);
+    if (can('projects.all')) visible_client($clientId); else visible_client($clientId, true);
     $f = project_fields($in, false);
     $f['contact_id'] = project_contact_field($in, $clientId);
     $services = project_services_field($in) ?? [];
@@ -245,6 +246,7 @@ function projects_create(): void
     save_project_services($id, $services);
     log_event('Project #' . $f['project_no'] . ' created', ['client_id' => $clientId, 'project_id' => $id]);
     db()->commit();
+    if (!empty($f['manager_id'])) notify((int) $f['manager_id'], current_user()['name'] . " made you project manager of #{$f['project_no']} {$f['title']}", '#/projects/' . $id);
     json_out(['id' => $id, 'project_no' => $f['project_no']], 201);
 }
 
@@ -268,6 +270,9 @@ function projects_update(int $id): void
     }
     if ($services !== null) save_project_services($id, $services);
     db()->commit();
+    if (!empty($f['manager_id']) && (int) $f['manager_id'] !== (int) $p['manager_id']) {
+        notify((int) $f['manager_id'], current_user()['name'] . " made you project manager of #{$p['project_no']} " . ($f['title'] ?? $p['title']), '#/projects/' . $id);
+    }
     json_out(['ok' => true]);
 }
 
