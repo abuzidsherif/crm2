@@ -10,6 +10,7 @@ import { ClientForm, ContactForm, ProjectForm, useLookups } from '../forms.jsx';
 import { ProjectTable } from './Projects.jsx';
 import { Timeline } from './Activities.jsx';
 import { InvoicesSection } from './Invoices.jsx';
+import { ShareButton } from './Share.jsx';
 
 export default function ClientDetail({ id }) {
   const { user } = useSession();
@@ -58,7 +59,8 @@ export default function ClientDetail({ id }) {
             {isLead && <button className="btn" onClick={convert}>Convert to client</button>}
             <button className="btn ghost" onClick={() => setModal({ kind: 'email' })}>Email</button>
             <button className="btn ghost" onClick={() => setModal({ kind: 'client' })}>Edit {kindWord}</button>
-            {isAdmin && <button className="btn ghost danger-text" onClick={() => setModal({ kind: 'delClient' })}>Delete</button>}
+            {c.can_share && <ShareButton type="client" id={c.id} />}
+            {c.can_delete && <button className="btn ghost danger-text" onClick={() => setModal({ kind: 'delClient' })}>Delete</button>}
           </div>
         )}
       </header>

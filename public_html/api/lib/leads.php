@@ -6,7 +6,7 @@ if (!defined('CRM')) { http_response_code(404); exit; }
 const LEAD_STATUSES = ['pipeline', 'in_contact', 'not_interested', 'contracted', 'lost', 'converted'];
 const COMPANY_SIZES = ['1-10', '11-50', '51-200', '201-500', '501-1000', '1000+'];
 const REGIONS = ['africa', 'asia', 'europe', 'north_america', 'south_america', 'middle_east', 'oceania', 'other'];
-const LOOKUP_KINDS = ['lead_source', 'company_type', 'industry', 'company_class', 'lost_reason', 'case_category'];
+const LOOKUP_KINDS = ['lead_source', 'company_type', 'industry', 'company_class', 'lost_reason', 'case_category', 'expense_category'];
 
 /** A value from a fixed list. Empty -> $default (null unless given). */
 function enum_field(array $in, string $key, array $allowed, string $label, ?string $default = null): ?string

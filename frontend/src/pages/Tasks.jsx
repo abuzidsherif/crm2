@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { TASK_STATUSES, taskStatusLabel, date, hhmm, today, parseDate } from '../format.js';
 import { Loading, useLoad, useToast } from '../ui.jsx';
-import { useSession } from '../session.js';
+import { useSession, allow } from '../session.js';
 import { ExportButton } from '../csv.jsx';
 
 const WHEN = {
@@ -76,7 +76,7 @@ export default function Tasks() {
             <option value="external">Vendors and external linguists</option>
             <option value="none">Not assigned</option>
           </select>
-          <ExportButton name="tasks" rows={rows} columns={[
+          <ExportButton mod="tasks" name="tasks" rows={rows} columns={[
             ['Task', (t) => t.title || t.task_type], ['Type', (t) => t.task_type], ['Project #', (t) => t.project_no], ['Project', (t) => t.project_title],
             ['Client', (t) => t.client_name], ['Manager', (t) => t.manager_name], ['Language pair', (t) => (t.source_lang ? t.source_lang + ' → ' + t.target_lang : '')],
             ['Assigned to', (t) => t.assignee_user_name || t.vendor_name || t.assignee_name], ['Due', (t) => [t.due_date, t.due_time && t.due_time.slice(0, 5)].filter(Boolean).join(' ')],

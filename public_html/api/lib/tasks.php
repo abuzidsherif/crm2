@@ -151,11 +151,33 @@ function task_refresh_cost(int $taskId): void
                                                 WHERE task_id = ? AND kind IN ("vendor", "over_quota")) WHERE id = ?', [$taskId, $taskId]);
 }
 
-/** Whether the current user may fully edit this task's project (client owner or admin). */
+/** The project (with its client's owner) a task belongs to; cached per request. */
+function task_project(array $t): array
+{
+    static $cache = [];
+    $pid = (int) $t['project_id'];
+    return $cache[$pid] ??= q('SELECT p.id, p.client_id, p.manager_id, p.created_by, p.project_no, p.title, c.owner_id FROM projects p JOIN clients c ON c.id = p.client_id WHERE p.id = ?', [$pid])->fetch();
+}
+
+/** view / edit / delete for one task. The assignee counts for viewing; editing is for the people who run it. */
+function task_allowed(array $t, string $action): bool
+{
+    $p = task_project($t);
+    $runs = [$p['owner_id'], $p['manager_id'], $t['created_by']];
+    if ($action === 'view') {
+        if (in_scope(view_scope('tasks'), [...$runs, $t['assignee_user_id']])) return true;
+        return share_ok('task', (int) $t['id'], false) || project_allowed($p, 'view');   // the project page lists its tasks
+    }
+    if (in_scope(perm('tasks', $action), $runs)) return true;
+    if ($action === 'delete') return false;
+    // Whoever may change the project may also change its tasks.
+    return share_ok('task', (int) $t['id'], true) || project_allowed($p, 'edit');
+}
+
+/** Whether the current user may fully edit this task (its lines, assignee, rates…). */
 function can_edit_task_project(array $t): bool
 {
-    $owner = q('SELECT c.owner_id FROM projects p JOIN clients c ON c.id = p.client_id WHERE p.id = ?', [$t['project_id']])->fetchColumn();
-    return edits_all() || can('projects.all') || (int) $owner === current_user()['id'];
+    return task_allowed($t, 'edit');
 }
 
 /** The assignee and the project's manager may update a task's status even when the client isn't theirs. */
@@ -172,7 +194,7 @@ function visible_task(int $id, bool $helperOk = false): array
     $t = q('SELECT * FROM project_tasks WHERE id = ?', [$id])->fetch();
     if (!$t) json_fail('Task not found.', 404);
     if (can_edit_task_project($t)) return $t;
-    if ($helperOk && is_task_helper($t)) return $t;
+    if ($helperOk && (is_task_helper($t) || task_allowed($t, 'view'))) return $t;
     json_fail('Task not found.', 404);
 }
 
@@ -188,6 +210,9 @@ function tasks_get(int $id): void
     $t['currency'] = $t['currency'] ?: cfg('currency', 'USD');
     $t['overdue'] = task_overdue($t, $t['time_zone']);
     $t['can_edit'] = can_edit_task_project($t);
+    $t['can_delete'] = task_allowed($t, 'delete');
+    $t['can_deliver'] = perm('tasks', 'deliver');
+    $t['can_share'] = $t['can_edit'];
     $t['services'] = q('SELECT * FROM task_services WHERE task_id = ? ORDER BY position, id', [$id])->fetchAll();
     $t['project_services'] = q('SELECT source_lang, target_lang, service, price_unit, rate, volume FROM project_services WHERE project_id = ? ORDER BY position', [$t['project_id']])->fetchAll();
     $t['tm_analyses'] = array_values(array_filter(project_tm_list((int) $t['project_id']), fn($a) => (int) $a['task_id'] === $id));
@@ -267,10 +292,11 @@ function tasks_list(): void
     $u = require_login();
     $args = [];
     $where = '';
-    if (!sees_all() && !can('projects.all')) {
-        $where = 'WHERE (c.owner_id = ? OR t.assignee_user_id = ? OR p.manager_id = ?)';
-        $args = [$u['id'], $u['id'], $u['id']];
-    }
+    $me = (int) $u['id'];
+    $where = 'WHERE (' . scope_sql(view_scope('tasks'), ['c.owner_id', 't.assignee_user_id', 'p.manager_id', 't.created_by'])
+           . ' OR ' . scope_sql(perm('projects', 'edit'), ['c.owner_id', 'p.manager_id', 'p.created_by'])
+           . " OR t.assignee_user_id = $me OR p.manager_id = $me"
+           . ' OR ' . shared_sql('task', 't.id') . ' OR ' . shared_sql('project', 'p.id') . ' OR ' . shared_sql('client', 'p.client_id') . ')';
     $rows = q("SELECT t.*, u.name AS assignee_user_name, vd.name AS vendor_name,
                       (SELECT SUM(weighted_volume) FROM task_services ts WHERE ts.task_id = t.id) AS weighted_words, p.project_no, p.title AS project_title, p.time_zone,
                       p.manager_id, m.name AS manager_name, p.client_id, c.name AS client_name, c.owner_id
@@ -285,8 +311,10 @@ function tasks_list(): void
                 LIMIT 5000", $args)->fetchAll();
     foreach ($rows as &$t) {
         $t['overdue']  = task_overdue($t, $t['time_zone']);
-        $t['can_edit'] = edits_all() || can('projects.all') || (int) $t['owner_id'] === $u['id'];
+        $t['can_edit'] = task_allowed($t, 'edit');
+        $t['can_delete'] = task_allowed($t, 'delete');
         $t['can_set_status'] = $t['can_edit'] || (int) $t['assignee_user_id'] === $u['id'] || (int) $t['manager_id'] === $u['id'];
+        $t['can_deliver'] = $t['can_set_status'] && perm('tasks', 'deliver');
         unset($t['owner_id']);
     }
     json_out($rows);
@@ -294,11 +322,12 @@ function tasks_list(): void
 
 function tasks_create(): void
 {
-    $u  = require_login();
+    $u  = require_create('tasks');
     $in = body();
     $projectId = (int) ($in['project_id'] ?? 0);
     visible_project($projectId, true);
     $f = task_fields($in, false);
+    if ($f['status'] === 'done' && !perm('tasks', 'deliver')) json_fail('Your role cannot mark tasks done.', 403);
     $services = task_services_field($in);
     $f['project_id']   = $projectId;
     $f['created_by']   = $u['id'];
@@ -323,6 +352,7 @@ function tasks_update(int $id): void
     $f = task_fields($in, true);
     $services = $statusOnly ? null : task_services_field($in);
     if (isset($f['status']) && $f['status'] !== $t['status']) {
+        if ($f['status'] === 'done' && !perm('tasks', 'deliver')) json_fail('Your role cannot mark tasks done or delivered.', 403);
         $f['completed_at'] = $f['status'] === 'done' ? date('Y-m-d H:i:s') : null;
     }
     db()->beginTransaction();
@@ -344,8 +374,10 @@ function tasks_update(int $id): void
 function tasks_delete(int $id): void
 {
     require_login();
-    visible_task($id);
+    $t = visible_task($id, true);
+    if (!task_allowed($t, 'delete')) json_fail('Your role cannot delete this task.', 403);
     q('DELETE FROM project_tasks WHERE id = ?', [$id]);
+    q('DELETE FROM record_shares WHERE record_type = "task" AND record_id = ?', [$id]);
     documents_sweep();
     json_out(['ok' => true]);
 }

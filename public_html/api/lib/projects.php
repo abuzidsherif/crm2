@@ -44,7 +44,8 @@ function project_row(array $p): array
 {
     $p['overdue']  = project_overdue($p);
     $p['currency'] = $p['currency'] ?: cfg('currency', 'USD');
-    $p['can_edit'] = edits_all() || can('projects.all') || (int) $p['owner_id'] === current_user()['id'];
+    $p['can_edit'] = project_allowed($p, 'edit');
+    $p['can_delete'] = project_allowed($p, 'delete');
     unset($p['legacy_purchase_id']);
     return $p;
 }
@@ -59,12 +60,32 @@ function works_on_project(array $p): bool
 
 function visible_project(int $id, bool $forWrite): array
 {
-    $p = q('SELECT * FROM projects WHERE id = ?', [$id])->fetch();
+    $p = q('SELECT p.*, c.owner_id FROM projects p JOIN clients c ON c.id = p.client_id WHERE p.id = ?', [$id])->fetch();
     if (!$p) json_fail('Project not found.', 404);
-    if (can('projects.all')) return $p;
-    if (!$forWrite && works_on_project($p)) return $p;
-    visible_client((int) $p['client_id'], $forWrite);
+    if (!project_allowed($p, $forWrite ? 'edit' : 'view')) json_fail('Project not found.', 404);
+    unset($p['owner_id']);
     return $p;
+}
+
+/** $p needs id, client_id, manager_id, created_by and owner_id (the client's owner). */
+function project_allowed(array $p, string $action): bool
+{
+    $people = [$p['owner_id'] ?? null, $p['manager_id'], $p['created_by']];
+    if ($action === 'view') {
+        if (in_scope(view_scope('projects'), $people)) return true;
+        if (works_on_project($p)) return true;                // the manager and anyone with a task on it
+        return share_ok('project', (int) $p['id'], false) || share_ok('client', (int) $p['client_id'], false);
+    }
+    if (in_scope(perm('projects', $action), $people)) return true;
+    return $action === 'edit' && (share_ok('project', (int) $p['id'], true) || share_ok('client', (int) $p['client_id'], true));
+}
+
+function project_scope_sql(): string
+{
+    $me = (int) current_user()['id'];
+    return '(' . scope_sql(view_scope('projects'), ['c.owner_id', 'p.manager_id', 'p.created_by'])
+         . " OR p.manager_id = $me OR EXISTS (SELECT 1 FROM project_tasks tt WHERE tt.project_id = p.id AND tt.assignee_user_id = $me)"
+         . ' OR ' . shared_sql('project', 'p.id') . ' OR ' . shared_sql('client', 'p.client_id') . ')';
 }
 
 /* ---------- Validation ---------- */
@@ -194,10 +215,7 @@ function projects_list(): void
     $u = require_login();
     $where = [];
     $args = [];
-    if (!sees_all() && !can('projects.all')) {
-        $where[] = '(c.owner_id = ? OR p.manager_id = ? OR EXISTS (SELECT 1 FROM project_tasks t WHERE t.project_id = p.id AND t.assignee_user_id = ?))';
-        array_push($args, $u['id'], $u['id'], $u['id']);
-    }
+    $where[] = project_scope_sql();
     if (!empty($_GET['client']) && ctype_digit((string) $_GET['client'])) { $where[] = 'p.client_id = ?'; $args[] = (int) $_GET['client']; }
     if (!empty($_GET['owner']) && ctype_digit((string) $_GET['owner'])) { $where[] = 'c.owner_id = ?'; $args[] = (int) $_GET['owner']; }
     $sql = project_select() . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
@@ -226,10 +244,10 @@ function projects_get(int $id): void
 
 function projects_create(): void
 {
-    $u  = require_login();
+    $u  = require_create('projects');
     $in = body();
     $clientId = (int) ($in['client_id'] ?? 0);
-    if (can('projects.all')) visible_client($clientId); else visible_client($clientId, true);
+    visible_client($clientId);
     $f = project_fields($in, false);
     $f['contact_id'] = project_contact_field($in, $clientId);
     $services = project_services_field($in) ?? [];
@@ -279,8 +297,12 @@ function projects_update(int $id): void
 function projects_delete(int $id): void
 {
     require_login();
-    visible_project($id, true);
+    $p = visible_project($id, false);
+    $p['owner_id'] = q('SELECT owner_id FROM clients WHERE id = ?', [$p['client_id']])->fetchColumn();
+    if (!project_allowed($p, 'delete')) json_fail('Your role cannot delete this project.', 403);
     q('DELETE FROM projects WHERE id = ?', [$id]);
+    q('DELETE FROM record_shares WHERE record_type = "project" AND record_id = ?', [$id]);
+    audit('delete', "Deleted project #{$p['project_no']} {$p['title']}");
     documents_sweep();
     json_out(['ok' => true]);
 }

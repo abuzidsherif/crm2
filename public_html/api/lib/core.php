@@ -203,7 +203,7 @@ function can(string $perm): bool
     $u = current_user();
     if (!$u) return false;
     if ($u['role'] === 'admin') return true;
-    return in_array($perm, function_exists('user_perms') ? user_perms() : [], true);
+    return legacy_can($perm);
 }
 
 function require_perm(string $perm): array
@@ -215,13 +215,21 @@ function require_perm(string $perm): array
 
 function sees_all(): bool
 {
-    return is_admin() || (bool) cfg('sales_see_all_clients', false) || can('clients.view_all') || can('clients.edit_all');
+    return is_admin() || (bool) cfg('sales_see_all_clients', false) || perm('clients', 'view') === 'all';
+}
+
+/** Which clients someone may see (or change), as SQL on the clients alias $c. */
+function client_scope_sql(string $c = 'c', bool $forWrite = false): string
+{
+    if (!$forWrite && sees_all()) return '1 = 1';
+    $scope = perm('clients', $forWrite ? 'edit' : 'view');
+    return '(' . scope_sql($scope, ["$c.owner_id", "$c.created_by"]) . ' OR ' . shared_sql('client', "$c.id", $forWrite) . ')';
 }
 
 /** May change any client, quote and project, not only their own. */
 function edits_all(): bool
 {
-    return is_admin() || can('clients.edit_all');
+    return is_admin() || perm('clients', 'edit') === 'all';
 }
 
 /**
@@ -232,8 +240,8 @@ function visible_client(int $id, bool $forWrite = false): array
 {
     $c = q('SELECT * FROM clients WHERE id = ?', [$id])->fetch();
     if (!$c) json_fail('Client not found.', 404);
-    $u = current_user();
-    $owns = (int) $c['owner_id'] === $u['id'];
-    if (!edits_all() && !$owns && ($forWrite || !sees_all())) json_fail('Client not found.', 404);
+    $people = [$c['owner_id'], $c['created_by']];
+    $ok = $forWrite ? in_scope(perm('clients', 'edit'), $people) : (sees_all() || in_scope(perm('clients', 'view'), $people));
+    if (!$ok && !share_ok('client', $id, $forWrite)) json_fail('Client not found.', 404);
     return $c;
 }

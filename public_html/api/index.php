@@ -37,6 +37,8 @@ require __DIR__ . '/lib/mailouts.php';
 require __DIR__ . '/lib/dashboard.php';
 require __DIR__ . '/lib/cases.php';
 require __DIR__ . '/lib/portal.php';
+require __DIR__ . '/lib/expenses.php';
+require __DIR__ . '/lib/hr.php';
 
 db(); // connects and applies any new database migrations first
 $method = $_SERVER['REQUEST_METHOD'];
@@ -151,6 +153,11 @@ $routes = [
     'POST roles'          => fn() => roles_create(),
     'PATCH roles/:id'     => fn() => roles_update($id),
     'DELETE roles/:id'    => fn() => roles_delete($id),
+    'POST roles/:id/copy' => fn() => roles_copy($id),
+    'GET shares'          => fn() => shares_list(),
+    'POST shares'         => fn() => shares_create(),
+    'DELETE shares/:id'   => fn() => shares_delete($id),
+    'GET audit'           => fn() => audit_list(),
     'GET notifications'   => fn() => notifications_list(),
     'POST notifications/read' => fn() => notifications_read(),
     'GET activities'      => fn() => activities_list(),
@@ -184,6 +191,36 @@ $routes = [
     'POST offers/:id/withdraw' => fn() => offers_withdraw($id),
     'POST vendors/:id/portal-link'   => fn() => vendors_portal_link($id),
     'POST vendors/:id/portal-revoke' => fn() => vendors_portal_revoke($id),
+
+    'GET expenses'        => fn() => expenses_list(),
+    'POST expenses'       => fn() => expenses_create(),
+    'GET expenses/:id'    => fn() => expenses_get($id),
+    'PATCH expenses/:id'  => fn() => expenses_update($id),
+    'DELETE expenses/:id' => fn() => expenses_delete($id),
+    'POST expenses/:id/decision' => fn() => expenses_decide($id),
+
+    'GET departments'        => fn() => departments_list(),
+    'POST departments'       => fn() => departments_save(null),
+    'PATCH departments/:id'  => fn() => departments_save($id),
+    'DELETE departments/:id' => fn() => departments_delete($id),
+    'GET employees'          => fn() => employees_list(),
+    'POST employees'         => fn() => employees_create(),
+    'GET employees/:id'      => fn() => employees_get($id),
+    'PATCH employees/:id'    => fn() => employees_update($id),
+    'DELETE employees/:id'   => fn() => employees_delete($id),
+    'POST employees/:id/salaries' => fn() => salaries_create($id),
+    'DELETE salaries/:id'    => fn() => salaries_delete($id),
+    'GET attendance'         => fn() => attendance_day(),
+    'GET attendance/summary' => fn() => attendance_summary(),
+    'PUT attendance'         => fn() => attendance_save(),
+    'GET payslips'           => fn() => payslips_list(),
+    'POST payslips/generate' => fn() => payslips_generate(),
+    'GET payslips/:id'       => fn() => payslips_get($id),
+    'PATCH payslips/:id'     => fn() => payslips_update($id),
+    'POST payslips/:id/pay'  => fn() => payslips_pay($id),
+    'DELETE payslips/:id'    => fn() => payslips_delete($id),
+    'GET me/hr'              => fn() => me_hr(),
+    'POST me/attendance'     => fn() => me_attendance(),
 ];
 
 $key = $method . ' ' . $res

@@ -14,6 +14,7 @@ export const SETTINGS_TABS = [
   { id: 'portal', label: 'Vendor portal' },
   { id: 'roles', label: 'Roles & permissions' },
   { id: 'log', label: 'Email log' },
+  { id: 'audit', label: 'Audit log' },
 ];
 
 export default function Settings({ tab = 'company' }) {
@@ -39,6 +40,7 @@ export default function Settings({ tab = 'company' }) {
       {tab === 'portal' && <PortalSettings />}
       {tab === 'roles' && <RolesSettings />}
       {tab === 'log' && <EmailLog title="Every email sent from the CRM" />}
+      {tab === 'audit' && <AuditLog />}
     </>
   );
 }
@@ -189,40 +191,55 @@ function PortalSettings() {
   );
 }
 
-/** Roles & permissions: what each kind of account may do. Super admins always have everything. */
+const SCOPE_LABEL = { none: 'None', own: 'Own', team: 'Team', all: 'All' };
+const ACTIONS = ['view', 'create', 'edit', 'delete', 'export'];
+const ACTION_LABEL = { view: 'View', create: 'Create', edit: 'Edit', delete: 'Delete', export: 'Export' };
+
+/** Roles & permissions: for each module, what a role may view, create, edit, delete and export. */
 function RolesSettings() {
   const { data, error, reload } = useLoad('roles');
   const [modal, setModal] = useState(null);
   const [del, setDel] = useState(null);
   const toast = useToast();
   if (!data) return <Loading error={error} onRetry={reload} />;
-  const groups = [...new Set(data.permissions.map((p) => p.group))];
-  const label = Object.fromEntries(data.permissions.map((p) => [p.id, p.label]));
+  const copy = async (r) => { await api('roles/' + r.id + '/copy', { method: 'POST' }); toast('Copy made. Rename it and change what you need.'); reload(); };
   return (
     <section className="card">
       <div className="card-head">
-        <div><h2>Roles &amp; permissions</h2><p className="muted small">Everyone sees and edits their own clients, quotes, projects and tasks. A role adds wider access on top. Super admins have every permission.</p></div>
-        <button className="btn small" onClick={() => setModal({ name: '', description: '', perms: [] })}>New role</button>
+        <div>
+          <h2>Roles &amp; permissions</h2>
+          <p className="muted small">
+            For each module a role can view, create, edit and delete records, with a reach: <b>Own</b> (records they own, made or are assigned to),{' '}
+            <b>Team</b> (also the people they supervise, set on each employee's HR record) or <b>All</b>. Anyone can also be given one record with <b>Share</b>.
+            Super admins can do everything.
+          </p>
+        </div>
+        <button className="btn small" onClick={() => setModal({ name: '', description: '', perms: blankMatrix(data) })}>New role</button>
       </div>
       <div className="role-list">
         {data.roles.map((r) => (
           <div key={r.id} className="role-item">
             <div className="role-top">
-              <div><b>{r.name}</b> <small className="muted">· {r.members} {+r.members === 1 ? 'person' : 'people'}</small>{r.description && <small className="block muted">{r.description}</small>}</div>
+              <div>
+                <b>{r.name}</b> <small className="muted">· {r.members} {+r.members === 1 ? 'person' : 'people'}</small>
+                {r.description && <small className="block muted">{r.description}</small>}
+                {r.member_names && <small className="block muted">{r.member_names}</small>}
+              </div>
               <div className="row-actions">
                 <button className="link" onClick={() => setModal(r)}>Edit</button>
+                <button className="link" onClick={() => copy(r)}>Copy</button>
                 <button className="link danger" onClick={() => setDel(r)}>Delete</button>
               </div>
             </div>
-            <div className="chips">{r.perms.length ? r.perms.map((p) => <span key={p} className="chip">{label[p] || p}</span>) : <span className="muted small">Own records only</span>}</div>
+            <RoleSummary role={r} data={data} />
           </div>
         ))}
       </div>
       {modal && (
         <FormModal
-          wide
+          xwide
           title={modal.id ? 'Edit role: ' + modal.name : 'New role'}
-          initial={{ name: modal.name, description: modal.description || '', perms: modal.perms || [] }}
+          initial={{ name: modal.name, description: modal.description || '', perms: modal.perms }}
           onClose={() => setModal(null)}
           onSubmit={async (v) => {
             await api(modal.id ? 'roles/' + modal.id : 'roles', { method: modal.id ? 'PATCH' : 'POST', body: v });
@@ -233,19 +250,8 @@ function RolesSettings() {
           {(v, set, setV) => (<>
             <Field label="Role name"><input value={v.name} onChange={set('name')} required maxLength={80} /></Field>
             <Field label="Description"><input value={v.description} onChange={set('description')} maxLength={300} placeholder="Who this is for" /></Field>
-            <div className="full perm-groups">
-              {groups.map((g) => (
-                <fieldset key={g} className="perm-group">
-                  <legend>{g}</legend>
-                  {data.permissions.filter((p) => p.group === g).map((p) => (
-                    <label key={p.id} className="check">
-                      <input type="checkbox" checked={v.perms.includes(p.id)}
-                        onChange={(e) => setV({ ...v, perms: e.target.checked ? [...v.perms, p.id] : v.perms.filter((x) => x !== p.id) })} />
-                      <span>{p.label}</span>
-                    </label>
-                  ))}
-                </fieldset>
-              ))}
+            <div className="full">
+              <PermMatrix data={data} perms={v.perms} onChange={(perms) => setV({ ...v, perms })} />
             </div>
           </>)}
         </FormModal>
@@ -258,6 +264,146 @@ function RolesSettings() {
           onClose={() => setDel(null)}
           onConfirm={async () => { await api('roles/' + del.id, { method: 'DELETE' }); toast('Role deleted.'); reload(); }}
         />
+      )}
+    </section>
+  );
+}
+
+function blankMatrix(data) {
+  const m = {};
+  data.modules.forEach((mod) => {
+    m[mod.id] = {};
+    mod.actions.forEach((a) => { m[mod.id][a] = a === 'create' || a === 'export' ? 0 : 'none'; });
+    Object.keys(mod.extra || {}).forEach((f) => { m[mod.id][f] = 0; });
+  });
+  return { m, f: [] };
+}
+
+/** One line per role: what it can see in each module. */
+function RoleSummary({ role, data }) {
+  const m = role.perms.m || {};
+  return (
+    <div className="role-summary">
+      {data.modules.map((mod) => {
+        const row = m[mod.id] || {};
+        const reach = row.view ?? (row.create ? 'own' : 'none');
+        return (
+          <span key={mod.id} className={'perm-pill s-' + reach} title={mod.actions.map((a) => ACTION_LABEL[a] + ': ' + (typeof row[a] === 'string' ? SCOPE_LABEL[row[a]] : row[a] ? 'Yes' : 'No')).join(' · ')}>
+            {mod.label} <b>{SCOPE_LABEL[reach]}</b>
+          </span>
+        );
+      })}
+      {(role.perms.f || []).map((f) => <span key={f} className="perm-pill s-all">{data.flags[f]?.split(' (')[0].split(':')[0] || f}</span>)}
+    </div>
+  );
+}
+
+/** The grid: modules down, actions across. Scopes are menus, yes/no rights are ticks. */
+export function PermMatrix({ data, perms, onChange }) {
+  const m = perms.m || {};
+  const setCell = (mod, a, val) => {
+    const row = { ...(m[mod] || {}), [a]: val };
+    // You can't edit or delete what you can't see: widen View to match.
+    const rank = (s) => data.scopes.indexOf(s);
+    if ((a === 'edit' || a === 'delete') && row.view !== undefined && rank(val) > rank(row.view)) row.view = val;
+    if (a === 'view') { ['edit', 'delete'].forEach((k) => { if (row[k] !== undefined && rank(row[k]) > rank(val)) row[k] = val; }); }
+    onChange({ ...perms, m: { ...m, [mod]: row } });
+  };
+  const setFlag = (f, on) => onChange({ ...perms, f: on ? [...(perms.f || []), f] : (perms.f || []).filter((x) => x !== f) });
+  const setAll = (scope) => {
+    const next = {};
+    data.modules.forEach((mod) => {
+      next[mod.id] = {};
+      mod.actions.forEach((a) => { next[mod.id][a] = a === 'create' || a === 'export' ? (scope === 'none' ? 0 : 1) : scope; });
+      Object.keys(mod.extra || {}).forEach((f) => { next[mod.id][f] = m[mod.id]?.[f] || 0; });
+    });
+    onChange({ ...perms, m: next });
+  };
+  return (
+    <div className="perm-matrix-wrap">
+      <div className="perm-presets small">
+        <span className="muted">Set every module to:</span>
+        {data.scopes.map((s) => <button key={s} type="button" className="btn ghost small" onClick={() => setAll(s)}>{SCOPE_LABEL[s]}</button>)}
+      </div>
+      <div className="scroll">
+        <table className="perm-matrix">
+          <thead>
+            <tr><th>Module</th>{ACTIONS.map((a) => <th key={a}>{ACTION_LABEL[a]}</th>)}<th>Other rights</th></tr>
+          </thead>
+          <tbody>
+            {data.modules.map((mod) => {
+              const row = m[mod.id] || {};
+              return (
+                <tr key={mod.id}>
+                  <th scope="row"><b>{mod.label}</b><small className="block muted">Own = {mod.own}</small></th>
+                  {ACTIONS.map((a) => (
+                    <td key={a} data-label={ACTION_LABEL[a]}>
+                      {!mod.actions.includes(a) ? <span className="muted">—</span>
+                        : a === 'create' || a === 'export'
+                          ? <input type="checkbox" aria-label={`${mod.label}: ${ACTION_LABEL[a]}`} checked={!!row[a]} onChange={(e) => setCell(mod.id, a, e.target.checked ? 1 : 0)} />
+                          : (
+                            <select aria-label={`${mod.label}: ${ACTION_LABEL[a]}`} className={'scope-select s-' + (row[a] || 'none')} value={row[a] || 'none'} onChange={(e) => setCell(mod.id, a, e.target.value)}>
+                              {data.scopes.map((s) => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}
+                            </select>
+                          )}
+                    </td>
+                  ))}
+                  <td data-label="Other rights">
+                    {Object.entries(mod.extra || {}).length === 0 ? <span className="muted">—</span> : Object.entries(mod.extra).map(([f, label]) => (
+                      <label key={f} className="check tight"><input type="checkbox" checked={!!row[f]} onChange={(e) => setCell(mod.id, f, e.target.checked ? 1 : 0)} /><span>{label}</span></label>
+                    ))}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      <fieldset className="perm-group">
+        <legend>Administration</legend>
+        {Object.entries(data.flags).map(([f, label]) => (
+          <label key={f} className="check tight"><input type="checkbox" checked={(perms.f || []).includes(f)} onChange={(e) => setFlag(f, e.target.checked)} /><span>{label}</span></label>
+        ))}
+      </fieldset>
+    </div>
+  );
+}
+
+const AUDIT_LABEL = { login: 'Sign-in', 'role.create': 'Role added', 'role.update': 'Role changed', 'role.delete': 'Role deleted', 'user.create': 'Account added', 'user.update': 'Account changed', share: 'Shared', unshare: 'Unshared', settings: 'Settings', delete: 'Deleted' };
+
+/** Who changed roles, accounts, sharing and settings, and who deleted what. */
+function AuditLog() {
+  const [f, setF] = useState({ action: '', q: '' });
+  const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
+  const { data, error, reload } = useLoad('audit' + (qs ? '?' + qs : ''), [qs]);
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div><h2>Audit log</h2><p className="muted small">Sign-ins, changes to roles, accounts, sharing and settings, and deleted records. The latest 500 are shown.</p></div>
+      </div>
+      <div className="filters">
+        <select aria-label="What" value={f.action} onChange={(e) => setF({ ...f, action: e.target.value })}>
+          <option value="">Everything</option>
+          {(data?.actions || []).map((a) => <option key={a} value={a}>{AUDIT_LABEL[a] || a}</option>)}
+        </select>
+        <input type="search" placeholder="Search" aria-label="Search the audit log" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />
+      </div>
+      {!data ? <Loading error={error} onRetry={reload} /> : data.items.length === 0 ? <p className="muted">Nothing yet.</p> : (
+        <div className="scroll">
+          <table className="stack">
+            <thead><tr><th>When</th><th>Who</th><th>What</th><th>Details</th></tr></thead>
+            <tbody>
+              {data.items.map((a) => (
+                <tr key={a.id}>
+                  <td data-label="When" className="nowrap">{new Date(a.created_at.replace(' ', 'T')).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}</td>
+                  <td data-label="Who">{a.user_name || <span className="muted">System</span>}{a.ip && <small className="block muted">{a.ip}</small>}</td>
+                  <td data-label="What"><span className="badge">{AUDIT_LABEL[a.action] || a.action}</span> {a.subject}</td>
+                  <td data-label="Details" className="audit-detail">{a.detail ? <pre>{a.detail}</pre> : <span className="muted">—</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   );

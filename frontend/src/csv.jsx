@@ -1,3 +1,4 @@
+import { allow, useSession } from './session.js';
 import React from 'react';
 
 /* CSV export: what you see in a list, as a file Excel and Google Sheets open directly. */
@@ -24,7 +25,9 @@ export function downloadCsv(name, columns, rows) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 0);
 }
 
-export function ExportButton({ name, columns, rows, label = 'Export' }) {
+export function ExportButton({ name, columns, rows, label = 'Export', mod }) {
+  const { user } = useSession();
+  if (mod && !allow(user, mod, 'export')) return null;
   return (
     <button type="button" className="btn ghost small" disabled={!rows || rows.length === 0}
       title={rows?.length ? `Download ${rows.length} row${rows.length === 1 ? '' : 's'} as CSV` : 'Nothing to export'}

@@ -112,11 +112,13 @@ function save_language_pairs(int $clientId, array $pairs): void
 function owner_from_input(array $in, ?int $fallback): ?int
 {
     $u = current_user();
-    if (!edits_all()) return $u['id'];
+    $scope = perm('clients', 'edit');
+    if (scope_rank($scope) < scope_rank('team')) return $fallback ?? $u['id'];
     if (!array_key_exists('owner_id', $in)) return $fallback ?? $u['id'];
-    if ($in['owner_id'] === null || $in['owner_id'] === '') return null;
+    if ($in['owner_id'] === null || $in['owner_id'] === '') { if ($scope !== 'all') json_fail('Choose an owner from your team.', 422); return null; }
     $id = (int) $in['owner_id'];
     if (!q('SELECT 1 FROM users WHERE id = ? AND active = 1', [$id])->fetch()) json_fail('Choose an active user as owner.', 422);
+    if ($scope === 'team' && !in_array($id, team_ids(), true)) json_fail('You can only give clients to people in your team.', 403);
     return $id;
 }
 
@@ -125,7 +127,7 @@ function clients_list(): void
     $u = require_login();
     $where = [];
     $args = [];
-    if (!sees_all()) { $where[] = 'c.owner_id = ?'; $args[] = $u['id']; }
+    $where[] = client_scope_sql('c');
     $kind = (string) ($_GET['kind'] ?? '');
     if ($kind === 'leads') $where[] = 'c.lead_status <> "converted"';
     if ($kind === 'clients') $where[] = 'c.lead_status = "converted"';
@@ -197,13 +199,17 @@ function clients_get(int $id): void
     $c['projects'] = array_map('project_row',
         q(project_select() . ' WHERE p.client_id = ? ORDER BY p.project_no DESC', [$id])->fetchAll());
     $c['main_currency'] = cfg('currency', 'USD');
-    $c['can_edit'] = edits_all() || (int) $c['owner_id'] === current_user()['id'];
+    $people = [$c['owner_id'], $c['created_by']];
+    $c['can_edit'] = in_scope(perm('clients', 'edit'), $people) || share_ok('client', $id, true);
+    $c['can_delete'] = in_scope(perm('clients', 'delete'), $people);
+    $c['can_share'] = $c['can_edit'];
+    $c['can_assign'] = scope_rank(perm('clients', 'edit')) >= scope_rank('team');
     json_out($c);
 }
 
 function clients_create(): void
 {
-    require_login();
+    require_create('clients');
     $in = body();
     $f = client_fields($in, false);
     $f['owner_id'] = owner_from_input($in, null);
@@ -228,7 +234,7 @@ function clients_update(int $id): void
     $c  = visible_client($id, true);
     $in = body();
     $f  = client_fields($in, true);
-    if (edits_all() && array_key_exists('owner_id', $in)) $f['owner_id'] = owner_from_input($in, $c['owner_id'] ? (int) $c['owner_id'] : null);
+    if (array_key_exists('owner_id', $in) && scope_rank(perm('clients', 'edit')) >= scope_rank('team')) $f['owner_id'] = owner_from_input($in, $c['owner_id'] ? (int) $c['owner_id'] : null);
     $pairs = language_pairs_field($in);
     if (isset($f['lead_status']) && $f['lead_status'] !== $c['lead_status']) {
         $f['converted_at'] = $f['lead_status'] === 'converted' ? date('Y-m-d H:i:s') : null;
@@ -248,9 +254,12 @@ function clients_update(int $id): void
 
 function clients_delete(int $id): void
 {
-    require_admin();
-    visible_client($id, true);
+    require_login();
+    $c = visible_client($id);
+    if (!in_scope(perm('clients', 'delete'), [$c['owner_id'], $c['created_by']])) json_fail('Your role cannot delete this client.', 403);
     q('DELETE FROM clients WHERE id = ?', [$id]);
+    q('DELETE FROM record_shares WHERE record_type = "client" AND record_id = ?', [$id]);
+    audit('delete', "Deleted the client {$c['name']}");
     documents_sweep();
     json_out(['ok' => true]);
 }

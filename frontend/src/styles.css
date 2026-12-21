@@ -571,7 +571,7 @@ code { font-size: 0.92em; background: var(--soft); padding: 1px 5px; border-radi
 /* Roles editor */
 .role-list { display: grid; gap: 10px; }
 .role-item { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; gap: 8px; }
-.role-top { display: flex; justify-content: space-between; gap: 12px; align-items: start; }
+.role-top { display: flex; justify-content: space-between; gap: 12px; align-items: start;  flex-wrap: wrap; }
 .chip { background: var(--soft); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 13px; }
 .perm-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
 .perm-group { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px 10px; margin: 0; display: grid; gap: 6px; }
@@ -625,3 +625,31 @@ code { font-size: 0.92em; background: var(--soft); padding: 1px 5px; border-radi
 .offer-msg { background: var(--soft); border-radius: 8px; padding: 8px 12px; margin: 0; }
 .offer-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 .offer-reply { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+
+/* Roles & permissions matrix, sharing, audit log */
+.role-summary { display: flex; flex-wrap: wrap; gap: 6px; }
+.perm-pill { font-size: 12.5px; border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px; background: var(--soft); color: var(--mute); }
+.perm-pill b { font-weight: 600; color: var(--ink); }
+.perm-pill.s-none { opacity: .55; }
+.perm-pill.s-team b, .perm-pill.s-all b { color: var(--acc); }
+.perm-matrix-wrap { display: grid; gap: 12px; }
+.perm-presets { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+table.perm-matrix { min-width: 820px; }
+table.perm-matrix th, table.perm-matrix td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+table.perm-matrix thead th { font-size: 12.5px; text-transform: uppercase; letter-spacing: .04em; color: var(--mute); font-weight: 600; position: sticky; top: 0; background: var(--card); }
+table.perm-matrix tbody th { font-weight: 400; min-width: 180px; }
+table.perm-matrix td input[type=checkbox] { width: 20px; height: 20px; min-height: 0; accent-color: var(--acc); }
+.scope-select { min-height: 34px; padding: 4px 8px; font-size: 14px; width: auto; }
+.scope-select.s-none { color: var(--mute); }
+.scope-select.s-team, .scope-select.s-all { border-color: var(--acc); background: var(--acc-soft); }
+.check.tight { margin: 2px 0 6px; font-size: 13.5px; }
+.share-add { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; margin: 12px 0; }
+.share-list { list-style: none; margin: 0; padding: 0; }
+.share-list li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.share-list select { width: auto; min-height: 34px; }
+.audit-detail pre { margin: 0; white-space: pre-wrap; font: 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--mute); max-width: 460px; }
+@media (max-width: 640px) {
+  .share-add { grid-template-columns: 1fr; }
+  .share-list li { grid-template-columns: 1fr auto; }
+  .share-list li > div { grid-column: 1 / -1; }
+}

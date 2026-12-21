@@ -7,9 +7,13 @@ function dashboard(): void
 {
     $u = require_login();
     // Admins see the whole company, salespeople their own numbers (even if they can browse all clients).
-    $scope = can('reports') ? '' : ' AND c.owner_id = ' . (int) $u['id'];
-    if (can('reports') && !empty($_GET['owner']) && ctype_digit((string) $_GET['owner'])) {
-        $scope = ' AND c.owner_id = ' . (int) $_GET['owner'];
+    // Reports scope: own figures, the team they supervise, or the whole company.
+    $rs = perm('reports', 'view');
+    if ($rs === 'none') $rs = 'own';
+    $scope = $rs === 'all' ? '' : ' AND ' . scope_sql($rs, ['c.owner_id']);
+    $owner = !empty($_GET['owner']) && ctype_digit((string) $_GET['owner']) ? (int) $_GET['owner'] : 0;
+    if ($owner && ($rs === 'all' || in_array($owner, team_ids(), true))) {
+        $scope = ' AND c.owner_id = ' . $owner;
     }
 
     // Quote values are before tax, in the main currency.
@@ -56,13 +60,13 @@ function dashboard(): void
                        GROUP BY reason ORDER BY cnt DESC, total DESC LIMIT 6")->fetchAll();
 
     $reps = [];
-    if (can('reports')) {
+    if ($rs !== 'own') {
         $reps = q("SELECT u.id, u.name,
                      (SELECT COALESCE(SUM($val),0) FROM quotes d JOIN clients c ON c.id = d.client_id
                        WHERE c.owner_id = u.id AND d.status IN ('draft','sent','negotiation')) open_value,
                      (SELECT COALESCE(SUM($val),0) FROM quotes d JOIN clients c ON c.id = d.client_id
                        WHERE c.owner_id = u.id AND d.status = 'accepted' AND d.closed_at >= ?) won_month
-                     FROM users u WHERE u.active = 1 ORDER BY won_month DESC, open_value DESC", [$monthStart])->fetchAll();
+                     FROM users u WHERE u.active = 1 AND " . ($rs === 'all' ? '1 = 1' : scope_sql('team', ['u.id'])) . " ORDER BY won_month DESC, open_value DESC", [$monthStart])->fetchAll();
     }
 
     json_out([

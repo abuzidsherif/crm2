@@ -9,6 +9,7 @@ import { useSession } from '../session.js';
 import { Timeline } from './Activities.jsx';
 import { Documents, EmailComposer } from './Files.jsx';
 import { CasesSection } from './Cases.jsx';
+import { ShareButton } from './Share.jsx';
 
 const TABS = [
   { id: 'general', label: 'General information' },
@@ -49,7 +50,8 @@ export default function ProjectDetail({ id }) {
         {p.can_edit && (
           <div className="tools">
             <button className="btn" onClick={() => setModal('edit')}>Edit</button>
-            <button className="btn ghost danger-text" onClick={() => setModal('delete')}>Delete</button>
+            <ShareButton type="project" id={p.id} />
+            {p.can_delete && <button className="btn ghost danger-text" onClick={() => setModal('delete')}>Delete</button>}
           </div>
         )}
       </header>

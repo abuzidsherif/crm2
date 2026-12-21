@@ -2,10 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { QUOTE_STATUSES, OPEN_QUOTE_STATUSES, quoteStatusLabel, money, date, today, daysFromToday, mainCurrency, LANGUAGES, SERVICES, PRICE_UNITS } from '../format.js';
 import { Confirm, Field, FormModal, Loading, Modal, useLoad, useToast } from '../ui.jsx';
-import { useSession, can } from '../session.js';
+import { useSession, can, allow } from '../session.js';
 import { ExportButton } from '../csv.jsx';
 import { LostReasonForm, Timeline } from './Activities.jsx';
 import { EmailComposer } from './Files.jsx';
+import { ShareButton } from './Share.jsx';
 
 const num = (v) => Number(String(v ?? '').replace(/[,\s]/g, '')) || 0;
 const trimNum = (v) => (v === null || v === undefined || v === '' ? '' : String(v).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''));
@@ -84,13 +85,13 @@ export default function Quotes() {
               {users.filter((u) => u.active === undefined || +u.active).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
           )}
-          <ExportButton name="quotes" rows={shown} columns={[
+          <ExportButton mod="quotes" name="quotes" rows={shown} columns={[
             ['Quote', (q) => q.quote_no], ['Title', (q) => q.title], ['Client', (q) => q.client_name], ['Lead', (q) => (q.lead_status !== 'converted' ? 'Yes' : '')],
             ['Contact', (q) => q.contact_name], ['Salesperson', (q) => q.owner_name], ['Status', (q) => (q.expired ? 'Expired' : quoteStatusLabel(q.status))],
             ['Date', (q) => q.issue_date], ['Valid until', (q) => q.valid_until], ['Currency', (q) => q.currency], ['Subtotal', (q) => q.subtotal],
             ['Tax', (q) => q.tax_amount], ['Total', (q) => q.total], ['Value in main currency', (q) => q.value_base],
             ['Rejection reason', (q) => q.lost_reason], ['Rejection note', (q) => q.lost_note], ['Project', (q) => q.project_no]]} />
-          <button className="btn" onClick={() => setAdding(true)}>New quote</button>
+          {allow(user, 'quotes', 'create') && <button className="btn" onClick={() => setAdding(true)}>New quote</button>}
         </div>
       </header>
 
@@ -309,6 +310,7 @@ function QuoteFields({ v, set, setV, clients, fixedClient, editing, days }) {
 
 /* ---------- One quote, laid out like the printed page ---------- */
 export function QuoteDetail({ id }) {
+  const { user } = useSession();
   const { data: q, error, reload } = useLoad('quotes/' + id);
   const [modal, setModal] = useState(null);
   const toast = useToast();
@@ -344,7 +346,7 @@ export function QuoteDetail({ id }) {
           {q.can_edit && <button className="btn ghost" onClick={() => setModal('email')}>Email quote</button>}
           {q.can_edit && <>
             {!closed && <button className="btn ghost" onClick={() => setModal('edit')}>Edit</button>}
-            <button className="btn ghost" onClick={copy}>Copy</button>
+            {allow(user, 'quotes', 'create') && <button className="btn ghost" onClick={copy}>Copy</button>}
             {q.status === 'draft' && <button className="btn ghost" onClick={() => setStatus('sent')}>Mark sent</button>}
             {(q.status === 'sent' || q.status === 'negotiation') && <>
               {q.status === 'sent' && <button className="btn ghost" onClick={() => setStatus('negotiation')}>Negotiating</button>}
@@ -352,7 +354,8 @@ export function QuoteDetail({ id }) {
             </>}
             {!closed && <button className="btn" onClick={() => setModal('accept')}>Accept</button>}
             {closed && <button className="btn ghost" onClick={() => setStatus('sent')}>Reopen</button>}
-            <button className="btn ghost danger-text" onClick={() => setModal('delete')}>Delete</button>
+            <ShareButton type="quote" id={q.id} />
+            {q.can_delete && <button className="btn ghost danger-text" onClick={() => setModal('delete')}>Delete</button>}
           </>}
         </div>
       </header>

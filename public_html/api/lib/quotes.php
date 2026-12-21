@@ -21,17 +21,35 @@ function quote_expired(array $q): bool
 
 function visible_quote(int $id, bool $forWrite = false): array
 {
-    $q = q('SELECT * FROM quotes WHERE id = ?', [$id])->fetch();
+    $q = q('SELECT q.*, c.owner_id FROM quotes q JOIN clients c ON c.id = q.client_id WHERE q.id = ?', [$id])->fetch();
     if (!$q) json_fail('Quote not found.', 404);
-    visible_client((int) $q['client_id'], $forWrite);
+    if (!quote_allowed($q, $forWrite ? 'edit' : 'view')) json_fail('Quote not found.', 404);
+    unset($q['owner_id']);
     return $q;
+}
+
+/** $q needs owner_id (the client's owner), created_by, id and client_id. */
+function quote_allowed(array $q, string $action): bool
+{
+    $people = [$q['owner_id'], $q['created_by']];
+    $scope = $action === 'view' ? view_scope('quotes') : perm('quotes', $action);
+    if (in_scope($scope, $people)) return true;
+    if ($action === 'delete') return false;
+    $w = $action === 'edit';
+    return share_ok('quote', (int) $q['id'], $w) || share_ok('client', (int) $q['client_id'], $w);
+}
+
+function quote_scope_sql(): string
+{
+    return '(' . scope_sql(view_scope('quotes'), ['c.owner_id', 'q.created_by']) . ' OR ' . shared_sql('quote', 'q.id') . ' OR ' . shared_sql('client', 'q.client_id') . ')';
 }
 
 function quote_row(array $r, int $uid): array
 {
     $r['currency'] = $r['currency'] ?: cfg('currency', 'USD');
     $r['expired'] = quote_expired($r);
-    $r['can_edit'] = edits_all() || (int) $r['owner_id'] === $uid;
+    $r['can_edit'] = quote_allowed($r, 'edit');
+    $r['can_delete'] = quote_allowed($r, 'delete');
     return $r;
 }
 
@@ -49,7 +67,7 @@ function quotes_list(): void
 {
     $u = require_login();
     $where = []; $args = [];
-    if (!sees_all()) { $where[] = 'c.owner_id = ?'; $args[] = $u['id']; }
+    $where[] = quote_scope_sql();
     if (!empty($_GET['owner']) && ctype_digit((string) $_GET['owner'])) { $where[] = 'c.owner_id = ?'; $args[] = (int) $_GET['owner']; }
     if (!empty($_GET['client']) && ctype_digit((string) $_GET['client'])) { $where[] = 'q.client_id = ?'; $args[] = (int) $_GET['client']; }
     // The board shows accepted and rejected quotes from the last 90 days only; the list (all=1) shows everything.
@@ -164,10 +182,10 @@ function quote_set_status(array $q, string $status, array $in = []): ?int
 
 function quotes_create(): void
 {
-    $u = require_login();
+    $u = require_create('quotes');
     $in = body();
     $clientId = (int) ($in['client_id'] ?? 0);
-    visible_client($clientId, true);
+    visible_client($clientId);
     $f = quote_fields($in, $clientId);
     $lines = quote_lines_input($in);
     $status = enum_field($in, 'status', QUOTE_STATUSES, 'Status', 'draft');
@@ -214,8 +232,8 @@ function quotes_update(int $id): void
 /** A copy as a new draft: same client, lines and terms, dated today. */
 function quotes_copy(int $id): void
 {
-    $u = require_login();
-    $q = visible_quote($id, true);
+    $u = require_create('quotes');
+    $q = visible_quote($id);
     $days = (int) (settings_all()['quote_valid_days'] ?: 30);
     db()->beginTransaction();
     $no = next_quote_no();
@@ -234,7 +252,11 @@ function quotes_copy(int $id): void
 function quotes_delete(int $id): void
 {
     require_login();
-    visible_quote($id, true);
+    $q = visible_quote($id);
+    $q['owner_id'] = q('SELECT owner_id FROM clients WHERE id = ?', [$q['client_id']])->fetchColumn();
+    if (!quote_allowed($q, 'delete')) json_fail('Your role cannot delete this quote.', 403);
     q('DELETE FROM quotes WHERE id = ?', [$id]);    // a project made from it stays
+    q('DELETE FROM record_shares WHERE record_type = "quote" AND record_id = ?', [$id]);
+    audit('delete', "Deleted the quote {$q['quote_no']}");
     json_out(['ok' => true]);
 }

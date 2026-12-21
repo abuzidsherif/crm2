@@ -47,7 +47,12 @@ function users_create(): void
     if (q('SELECT 1 FROM users WHERE email = ?', [$email])->fetch()) json_fail('An account with this email already exists.', 422);
     q('INSERT INTO users (name, email, role, role_id, password_hash) VALUES (?, ?, ?, ?, ?)',
         [$name, $email, $role, $roleId, password_hash($pass, PASSWORD_DEFAULT)]);
-    json_out(['id' => (int) db()->lastInsertId()], 201);
+    $uid = (int) db()->lastInsertId();
+    // Everyone on the team also gets an employee record, for HR, attendance and expenses.
+    q('INSERT IGNORE INTO employees (user_id, name, work_email, joining_date, created_by) VALUES (?, ?, ?, CURDATE(), ?)', [$uid, $name, $email, current_user()['id']]);
+    $rn = $role === 'admin' ? 'Super admin' : q('SELECT name FROM roles WHERE id = ?', [$roleId])->fetchColumn();
+    audit('user.create', "Added the account $name ($email) as $rn");
+    json_out(['id' => $uid], 201);
 }
 
 function users_update(int $id): void
@@ -84,12 +89,23 @@ function users_update(int $id): void
 
     $args[] = $id;
     q('UPDATE users SET ' . implode(', ', $sets) . ' WHERE id = ?', $args);
+    $what = [];
+    if (isset($role)) {
+        $old = $u['role'] === 'admin' ? 'Super admin' : (q('SELECT name FROM roles WHERE id = ?', [$u['role_id']])->fetchColumn() ?: 'no role');
+        $new = $role === 'admin' ? 'Super admin' : q('SELECT name FROM roles WHERE id = ?', [$roleId])->fetchColumn();
+        if ($old !== $new) $what[] = "role $old → $new";
+    }
+    if (isset($active) && $active !== (int) $u['active']) $what[] = $active ? 'reactivated' : 'deactivated';
+    if (!empty($in['password'])) $what[] = 'password reset';
+    if (isset($email) && $email !== $u['email']) $what[] = "email {$u['email']} → $email";
+    if ($what) audit('user.update', "Changed the account of {$u['name']}", implode(', ', $what));
 
     // Hand a deactivated person's clients to someone else, if asked.
     if (isset($in['reassign_to']) && $in['reassign_to'] !== '' && $in['reassign_to'] !== null) {
         $to = (int) $in['reassign_to'];
         if (!q('SELECT 1 FROM users WHERE id = ? AND active = 1', [$to])->fetch()) json_fail('Choose an active user to take over the clients.', 422);
         q('UPDATE clients SET owner_id = ? WHERE owner_id = ?', [$to, $id]);
+        audit('user.update', "Handed the clients of {$u['name']} to " . q('SELECT name FROM users WHERE id = ?', [$to])->fetchColumn());
     }
     json_out(['ok' => true]);
 }

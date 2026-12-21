@@ -2,10 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { date, today } from '../format.js';
 import { Confirm, Field, FormModal, Loading, useLoad, useToast } from '../ui.jsx';
-import { useSession } from '../session.js';
+import { useSession, allow } from '../session.js';
 import { useLookups } from '../forms.jsx';
 import { Documents } from './Files.jsx';
 import { ExportButton } from '../csv.jsx';
+import { ShareButton } from './Share.jsx';
 
 /* Cases: complaints, quality issues and queries, with what the client asked for,
    what was done inside, the reply and the result. */
@@ -52,13 +53,14 @@ export function CaseTable({ rows }) {
 
 /** A card listing the cases of one record, with a button to open a new one. */
 export function CasesSection({ filter, defaults, contacts, bare }) {
+  const { user } = useSession();
   const qs = Object.entries(filter).map(([k, v]) => `${k}=${v}`).join('&');
   const { data, error, reload } = useLoad('cases?' + qs, [qs]);
   const [adding, setAdding] = useState(false);
   const body = (<>
     <div className="card-head">
       {bare ? <p className="muted small">Complaints, quality issues and queries about this record.</p> : <h2>Cases</h2>}
-      <button className="btn small ghost" onClick={() => setAdding(true)}>New case</button>
+      {allow(user, 'cases', 'create') && <button className="btn small ghost" onClick={() => setAdding(true)}>New case</button>}
     </div>
     {!data ? <Loading error={error} onRetry={reload} /> : data.length === 0 ? <p className="muted">No cases.</p> : <CaseTable rows={data} />}
     {adding && <CaseForm defaults={defaults} contacts={contacts} onClose={() => setAdding(false)} onSaved={(id) => { location.hash = '#/cases/' + id; }} />}
@@ -105,13 +107,13 @@ export default function Cases() {
             <option value="">Any category</option>
             {(lookups?.case_category || []).map((c) => <option key={c.id}>{c.name}</option>)}
           </select>
-          <ExportButton name="cases" rows={rows} columns={[
+          <ExportButton mod="cases" name="cases" rows={rows} columns={[
             ['Case #', (k) => k.case_no], ['Title', (k) => k.title], ['Category', (k) => k.category], ['Priority', (k) => prioLabel(k.priority)],
             ['Status', (k) => (k.overdue ? 'Overdue' : k.status)], ['Date', (k) => k.case_date], ['Due', (k) => k.due_date], ['Completed', (k) => k.completed_at],
             ['Client', (k) => k.client_name], ['Project #', (k) => k.project_no], ['Vendor', (k) => k.vendor_name], ['Handled by', (k) => k.assigned_name],
             ['Description', (k) => k.description], ['Client action', (k) => k.client_action], ['Internal action', (k) => k.internal_action],
             ['Reply', (k) => k.reply], ['Result', (k) => k.result]]} />
-          <button className="btn" onClick={() => setAdding(true)}>New case</button>
+          {allow(user, 'cases', 'create') && <button className="btn" onClick={() => setAdding(true)}>New case</button>}
         </div>
       </header>
       {data.length === 0 ? (
@@ -161,6 +163,7 @@ export function CaseDetail({ id }) {
           <div className="tools">
             <button className="btn ghost" onClick={toggle}>{k.status === 'open' ? 'Mark completed' : 'Reopen'}</button>
             <button className="btn" onClick={() => setModal('edit')}>Edit</button>
+            {k.can_share && <ShareButton type="case" id={k.id} />}
             {k.can_delete && <button className="btn ghost danger-text" onClick={() => setModal('delete')}>Delete</button>}
           </div>
         )}

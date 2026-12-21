@@ -41,7 +41,9 @@ function settings_update(): void
         if ($k === 'default_tax_rate' && $v !== '' && (!is_numeric($v) || (float) $v < 0 || (float) $v > 100)) json_fail('Tax rate must be 0 to 100%.', 422);
         if ($k === 'company_email' && $v !== '' && !filter_var($v, FILTER_VALIDATE_EMAIL)) json_fail('Company email is not valid.', 422);
         q('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)', [$k, $v]);
+        $changed[] = $k;
     }
+    if (!empty($changed)) audit('settings', 'Changed company details', implode(', ', $changed));
     json_out(['ok' => true]);
 }
 
@@ -53,20 +55,30 @@ function invoice_overdue(array $i): bool
 /** May the current user see (or change) this invoice? Fails with 404 otherwise. */
 function visible_invoice(int $id, bool $forWrite = false): array
 {
-    $i = q('SELECT * FROM invoices WHERE id = ?', [$id])->fetch();
+    $i = q('SELECT i.*, c.owner_id FROM invoices i LEFT JOIN clients c ON c.id = i.client_id WHERE i.id = ?', [$id])->fetch();
     if (!$i) json_fail('Invoice not found.', 404);
-    if ($i['kind'] === 'vendor') { if (!can('vendor_invoices')) json_fail('Invoice not found.', 404); }
-    elseif (!can('invoices.all')) visible_client((int) $i['client_id'], $forWrite);
+    if (!invoice_allowed($i, $forWrite ? 'edit' : 'view')) json_fail('Invoice not found.', 404);
+    unset($i['owner_id']);
     return $i;
+}
+
+/** Client invoices: the client's owner and whoever made it. Vendor invoices: whoever recorded it. */
+function invoice_allowed(array $i, string $action): bool
+{
+    $mod = $i['kind'] === 'vendor' ? 'vendor_invoices' : 'invoices';
+    $people = $i['kind'] === 'vendor' ? [$i['created_by']] : [$i['owner_id'] ?? null, $i['created_by']];
+    $scope = $action === 'view' ? view_scope($mod) : perm($mod, $action);
+    if (in_scope($scope, $people)) return true;
+    return $action !== 'delete' && share_ok('invoice', (int) $i['id'], $action === 'edit');
 }
 
 function invoices_list(): void
 {
     $u = require_login();
     $kind = ($_GET['kind'] ?? 'client') === 'vendor' ? 'vendor' : 'client';
-    if ($kind === 'vendor') require_perm('vendor_invoices');
+    $mod = $kind === 'vendor' ? 'vendor_invoices' : 'invoices';
     $where = ['i.kind = ?']; $args = [$kind];
-    if ($kind === 'client' && !sees_all() && !can('invoices.all')) { $where[] = 'c.owner_id = ?'; $args[] = $u['id']; }
+    $where[] = '(' . scope_sql(view_scope($mod), $kind === 'vendor' ? ['i.created_by'] : ['c.owner_id', 'i.created_by']) . ' OR ' . shared_sql('invoice', 'i.id') . ')';
     if (!empty($_GET['client']) && ctype_digit((string) $_GET['client'])) { $where[] = 'i.client_id = ?'; $args[] = (int) $_GET['client']; }
     if (!empty($_GET['vendor']) && ctype_digit((string) $_GET['vendor'])) { $where[] = 'i.vendor_id = ?'; $args[] = (int) $_GET['vendor']; }
     $rows = q('SELECT i.id, i.kind, i.invoice_no, i.client_id, i.vendor_id, i.vendor_ref, i.status, i.issue_date, i.due_date, i.currency,
@@ -96,7 +108,11 @@ function invoices_get(int $id): void
     // Client PO numbers of the projects on it, for the printed invoice.
     $i['purchase_orders'] = array_values(array_unique(array_filter(array_column($i['lines'], 'purchase_order'))));
     $i['company'] = settings_all();
-    $i['can_edit'] = $i['kind'] === 'vendor' ? can('vendor_invoices') : (edits_all() || can('invoices.all') || (int) q('SELECT owner_id FROM clients WHERE id = ?', [$i['client_id']])->fetchColumn() === current_user()['id']);
+    $i['owner_id'] = $i['client_id'] ? q('SELECT owner_id FROM clients WHERE id = ?', [$i['client_id']])->fetchColumn() : null;
+    $i['can_edit'] = invoice_allowed($i, 'edit');
+    $i['can_delete'] = invoice_allowed($i, 'delete');
+    $i['can_share'] = $i['can_edit'];
+    unset($i['owner_id']);
     json_out($i);
 }
 
@@ -258,15 +274,14 @@ function invoice_no_field(array $in, string $kind, ?int $exceptId): ?string
 
 function invoices_create(): void
 {
-    $u = require_login();
     $in = body();
     $kind = ($in['kind'] ?? '') === 'vendor' ? 'vendor' : 'client';
+    $u = require_create($kind === 'vendor' ? 'vendor_invoices' : 'invoices');
     $inv = ['kind' => $kind, 'client_id' => null, 'vendor_id' => null];
     if ($kind === 'client') {
         $inv['client_id'] = (int) ($in['client_id'] ?? 0);
-        visible_client($inv['client_id'], true);
+        visible_client($inv['client_id']);
     } else {
-        require_perm('vendor_invoices');
         $inv['vendor_id'] = (int) ($in['vendor_id'] ?? 0);
         if (!q('SELECT 1 FROM vendors WHERE id = ?', [$inv['vendor_id']])->fetch()) json_fail('Choose a vendor.', 422);
     }
@@ -329,9 +344,13 @@ function invoices_update(int $id): void
 
 function invoices_delete(int $id): void
 {
-    require_admin();
-    $i = visible_invoice($id, true);
+    require_login();
+    $i = visible_invoice($id);
+    $i['owner_id'] = $i['client_id'] ? q('SELECT owner_id FROM clients WHERE id = ?', [$i['client_id']])->fetchColumn() : null;
+    if (!invoice_allowed($i, 'delete')) json_fail('Your role cannot delete this invoice.', 403);
+    audit('delete', "Deleted invoice {$i['invoice_no']}");
     db()->beginTransaction();
+    q('DELETE FROM record_shares WHERE record_type = "invoice" AND record_id = ?', [$id]);
     q('UPDATE invoices SET status = "cancelled" WHERE id = ?', [$id]);
     invoice_relink($id);                          // frees its projects or tasks
     q('DELETE FROM invoices WHERE id = ?', [$id]);

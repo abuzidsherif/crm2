@@ -128,7 +128,9 @@ function connections_update(): void
         if ($k === 'portal_days' && $v !== '' && (!ctype_digit($v) || (int) $v < 1 || (int) $v > 365)) json_fail('Portal links must last 1 to 365 days.', 422);
         if ($k === 's3_prefix') $v = trim($v, '/');
         q('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)', [$k, $v]);
+        $changed[] = $k . (in_array($k, CONN_SECRETS, true) ? ($v === '' ? ' (cleared)' : ' (new key saved)') : '');
     }
+    if (!empty($changed)) audit('settings', 'Changed connection settings', implode(', ', $changed));
     json_out(['ok' => true]);
 }
 

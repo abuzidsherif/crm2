@@ -38,6 +38,7 @@ function auth_login(): void
     }
     q('DELETE FROM login_attempts WHERE email = ?', [$email]);
     q('UPDATE users SET last_login_at = NOW() WHERE id = ?', [$u['id']]);
+    q('INSERT INTO audit_log (user_id, action, subject, ip) VALUES (?, "login", ?, ?)', [$u['id'], 'Signed in', substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45)]);
 
     session_regenerate_id(true);
     $_SESSION['uid']  = (int) $u['id'];
@@ -56,12 +57,12 @@ function auth_logout(): void
 function auth_me(): void
 {
     json_out([
-        'user'     => current_user() ? current_user() + ['perms' => is_admin() ? array_keys(PERMISSIONS) : user_perms()] : null,
+        'user'     => current_user() ? current_user() + ['perms' => user_perms(), 'access' => my_access(), 'team' => team_ids()] : null,
         'csrf'     => $_SESSION['csrf'],
         'currency' => cfg('currency', 'USD'),
         'company'  => cfg('company_name', 'CRM'),
         'salesSeeAll' => (bool) cfg('sales_see_all_clients', false),
-        'sampleData' => current_user() && is_admin() && q('SELECT 1 FROM clients WHERE is_sample = 1 UNION ALL SELECT 1 FROM vendors WHERE is_sample = 1 LIMIT 1')->fetch() !== false,
+        'sampleData' => current_user() && is_admin() && q('SELECT 1 FROM clients WHERE is_sample = 1 UNION ALL SELECT 1 FROM vendors WHERE is_sample = 1 UNION ALL SELECT 1 FROM employees WHERE is_sample = 1 LIMIT 1')->fetch() !== false,
     ]);
 }
 

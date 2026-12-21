@@ -8,6 +8,7 @@ import { useSession } from '../session.js';
 import { Documents, EmailComposer } from './Files.jsx';
 import { OffersTab } from './Offers.jsx';
 import { CasesSection } from './Cases.jsx';
+import { ShareButton } from './Share.jsx';
 
 const TABS = [
   { id: 'general', label: 'General information' },
@@ -67,7 +68,8 @@ export default function TaskDetail({ id }) {
           {t.vendor_id && canStatus && <button className="btn ghost" onClick={() => setModal('po')}>{t.po_sent_at ? 'Send PO again' : 'Send PO'}</button>}
           {t.can_edit && <>
             <button className="btn" onClick={() => setModal('edit')}>Edit</button>
-            <button className="btn ghost danger-text" onClick={() => setModal('delete')}>Delete</button>
+            <ShareButton type="task" id={t.id} />
+            {t.can_delete && <button className="btn ghost danger-text" onClick={() => setModal('delete')}>Delete</button>}
           </>}
         </div>
       </header>

@@ -27,7 +27,7 @@ function vendor_fields(array $in): array
         'notes'           => str_field($in, 'notes', 'Notes', false, 10000),
     ];
     // Bank and payment details are for admins only.
-    if (can('vendor_invoices') && array_key_exists('payment_details', $in)) $f['payment_details'] = str_field($in, 'payment_details', 'Payment details', false, 5000);
+    if (perm('vendors', 'payment') && array_key_exists('payment_details', $in)) $f['payment_details'] = str_field($in, 'payment_details', 'Payment details', false, 5000);
     return $f;
 }
 
@@ -51,13 +51,19 @@ function save_vendor_rates(int $vendorId, array $rows): void
 function vendors_list(): void
 {
     require_login();
+    $scope = perm('vendors', 'view');
     $rows = q('SELECT v.id, v.name, v.company, v.vendor_type, v.status, v.email, v.mobile_phone, v.country, v.native_language, v.currency,
                       COALESCE(t.cnt, 0) AS task_count, COALESCE(t.open_cnt, 0) AS open_tasks, t.avg_rating, t.rated, t.last_task
                  FROM vendors v
                  LEFT JOIN (SELECT vendor_id, COUNT(*) cnt, SUM(status IN ("todo","in_progress","on_hold")) open_cnt,
                                    ROUND(AVG(rating), 1) avg_rating, COUNT(rating) rated, MAX(due_date) last_task
                               FROM project_tasks WHERE vendor_id IS NOT NULL AND status <> "cancelled" GROUP BY vendor_id) t ON t.vendor_id = v.id
+                WHERE ' . ($scope === 'none' ? 'v.status <> "inactive"' : scope_sql($scope, ['v.created_by'])) . '
                 ORDER BY v.name')->fetchAll();
+    if ($scope === 'none') {
+        // People who cannot open the vendor list still pick vendors for tasks: names only.
+        $rows = array_map(fn($v) => ['id' => $v['id'], 'name' => $v['name'], 'status' => $v['status'], 'currency' => $v['currency'], 'picker_only' => true], $rows);
+    }
     $rates = [];
     foreach (q('SELECT vendor_id, source_lang AS source, target_lang AS target, service, unit, rate, currency FROM vendor_rates ORDER BY source_lang, target_lang, service')->fetchAll() as $r) {
         $rates[(int) $r['vendor_id']][] = $r;
@@ -66,10 +72,14 @@ function vendors_list(): void
     json_out($rows);
 }
 
-function vendor_row(int $id): array
+function vendor_row(int $id, ?string $action = 'view'): array
 {
     $v = q('SELECT v.*, u.name AS created_by_name FROM vendors v LEFT JOIN users u ON u.id = v.created_by WHERE v.id = ?', [$id])->fetch();
     if (!$v) json_fail('Vendor not found.', 404);
+    if ($action !== null && !in_scope(perm('vendors', $action), [$v['created_by']])) {
+        if ($action === 'view') json_fail('Vendor not found.', 404);
+        json_fail('Your role cannot ' . $action . ' this vendor.', 403);
+    }
     return $v;
 }
 
@@ -77,13 +87,13 @@ function vendors_get(int $id): void
 {
     $u = require_login();
     $v = vendor_row($id);
-    if (!can('vendor_invoices')) unset($v['payment_details']);
+    if (!perm('vendors', 'payment')) unset($v['payment_details']);
     $v['rates'] = q('SELECT source_lang AS source, target_lang AS target, service, unit, rate, currency FROM vendor_rates
                       WHERE vendor_id = ? ORDER BY source_lang, target_lang, service', [$id])->fetchAll();
     // Their tasks, limited to projects this person may see.
     $args = [$id];
     $where = '';
-    if (!sees_all()) { $where = ' AND (c.owner_id = ? OR p.manager_id = ? OR t.assignee_user_id = ?)'; array_push($args, $u['id'], $u['id'], $u['id']); }
+    $where = ' AND ' . project_scope_sql();
     $v['tasks'] = q("SELECT t.id, t.task_type, t.source_lang, t.target_lang, t.due_date, t.status, t.title,
                             (SELECT GROUP_CONCAT(CONCAT(FORMAT(volume, 0), ' ', unit, ' × ', TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM rate))) SEPARATOR ' + ') FROM task_services ts WHERE ts.task_id = t.id AND ts.kind IN ('vendor','over_quota')) AS lines_summary,
                             t.vendor_cost, t.rating, p.id AS project_id, p.project_no, p.title AS project_title, p.currency, c.name AS client_name
@@ -94,15 +104,15 @@ function vendors_get(int $id): void
     $s = q('SELECT ROUND(AVG(rating), 1) avg_rating, COUNT(rating) rated, COUNT(*) cnt FROM project_tasks
              WHERE vendor_id = ? AND status <> "cancelled"', [$id])->fetch();
     $v += $s;
-    $v['can_delete'] = can('vendors.manage');
-    $v['can_edit'] = can('vendors.manage');
-    $v['can_pay'] = can('vendor_invoices');
+    $v['can_delete'] = in_scope(perm('vendors', 'delete'), [$v['created_by']]);
+    $v['can_edit'] = in_scope(perm('vendors', 'edit'), [$v['created_by']]);
+    $v['can_pay'] = perm('vendors', 'payment');
     json_out($v);
 }
 
 function vendors_create(): void
 {
-    $u = require_perm('vendors.manage');
+    $u = require_create('vendors');
     $in = body();
     $f = vendor_fields($in);
     $f['created_by'] = $u['id'];
@@ -117,8 +127,8 @@ function vendors_create(): void
 
 function vendors_update(int $id): void
 {
-    require_perm('vendors.manage');
-    vendor_row($id);
+    require_login();
+    vendor_row($id, 'edit');
     $in = body();
     $f = vendor_fields($in);
     $rates = vendor_rates_field($in);
@@ -132,9 +142,10 @@ function vendors_update(int $id): void
 
 function vendors_delete(int $id): void
 {
-    require_perm('vendors.manage');
-    vendor_row($id);
-    q('DELETE FROM vendors WHERE id = ?', [$id]);   // their tasks stay, without a vendor
+    require_login();
+    $v = vendor_row($id, 'delete');
+    q('DELETE FROM vendors WHERE id = ?', [$id]);
+    audit('delete', "Deleted the vendor {$v['name']}");   // their tasks stay, without a vendor
     documents_sweep();
     json_out(['ok' => true]);
 }

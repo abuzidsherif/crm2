@@ -37,10 +37,8 @@ const ACTIVITY_SELECT = 'SELECT a.*, c.name AS client_name, c.owner_id, v.name A
 
 function activity_row(array $a): array
 {
-    $me = current_user()['id'];
-    $mine = is_admin() || (int) $a['created_by'] === $me || (int) $a['assigned_to'] === $me;
-    $a['can_edit'] = $a['kind'] !== 'event' && $mine;
-    $a['can_delete'] = $a['kind'] !== 'event' && (is_admin() || (int) $a['created_by'] === $me);
+    $a['can_edit'] = $a['kind'] !== 'event' && in_scope(perm('activities', 'edit'), [$a['created_by'], $a['assigned_to']]);
+    $a['can_delete'] = $a['kind'] !== 'event' && in_scope(perm('activities', 'delete'), [$a['created_by']]);
     $a['overdue'] = !$a['done_at'] && $a['due_at'] && $a['due_at'] < date('Y-m-d H:i:s');
     unset($a['owner_id']);
     return $a;
@@ -57,10 +55,8 @@ function activities_list(): void
         $where = ['a.due_at IS NOT NULL'];
         $args = [];
         if (($_GET['scope'] ?? 'mine') !== 'all') { $where[] = 'a.assigned_to = ?'; $args[] = $me; }
-        elseif (!is_admin()) {
-            $where[] = '(a.assigned_to = ? OR a.created_by = ? OR ' . (sees_all() ? 'a.client_id IS NOT NULL' : 'c.owner_id = ?') . ')';
-            array_push($args, $me, $me);
-            if (!sees_all()) $args[] = $me;
+        else {
+            $where[] = scope_sql(perm('activities', 'view') === 'none' ? 'own' : perm('activities', 'view'), ['a.assigned_to', 'a.created_by']);
         }
         if ($user = $id('user')) { $where[] = 'a.assigned_to = ?'; $args[] = $user; }
         $when = $_GET['when'] ?? 'open';
@@ -172,9 +168,7 @@ function visible_activity(int $id): array
 {
     $a = q('SELECT a.*, c.owner_id FROM activities a LEFT JOIN clients c ON c.id = a.client_id WHERE a.id = ?', [$id])->fetch();
     if (!$a) json_fail('Activity not found.', 404);
-    $me = current_user()['id'];
-    $own = is_admin() || (int) $a['created_by'] === $me || (int) $a['assigned_to'] === $me;
-    if (!$own) json_fail('Only the person who added it, the person it is assigned to, or an admin can change this.', 403);
+    if (!in_scope(perm('activities', 'edit'), [$a['created_by'], $a['assigned_to']])) json_fail('Your role cannot change this activity.', 403);
     if ($a['kind'] === 'event') json_fail('Automatic history cannot be changed.', 403);
     return $a;
 }
@@ -212,7 +206,7 @@ function activities_delete(int $id): void
 {
     require_login();
     $a = visible_activity($id);
-    if (!is_admin() && (int) $a['created_by'] !== current_user()['id']) json_fail('Only the person who added it or an admin can delete this.', 403);
+    if (!in_scope(perm('activities', 'delete'), [$a['created_by']])) json_fail('Your role cannot delete this activity.', 403);
     q('DELETE FROM activities WHERE id = ?', [$id]);
     json_out(['ok' => true]);
 }
@@ -232,8 +226,7 @@ function search(): void
     if (mb_strlen($term) < 2 && !ctype_digit($term)) json_out(['clients' => [], 'quotes' => [], 'projects' => [], 'invoices' => [], 'vendors' => [], 'cases' => []]);
     $l = like_term($term);
     $num = ltrim(preg_replace('/\D/', '', $term), '0');
-    $seeAll = sees_all();
-    $own = $seeAll ? '1 = 1' : 'c.owner_id = ' . $me;
+    $own = client_scope_sql('c');
 
     $clients = q("SELECT c.id, c.name, c.company, c.lead_status, c.email,
                          (SELECT ct.name FROM client_contacts ct WHERE ct.client_id = c.id AND (ct.name LIKE ? OR ct.email LIKE ?) LIMIT 1) AS contact
@@ -244,27 +237,27 @@ function search(): void
 
     $quotes = q("SELECT qt.id, qt.quote_no, qt.title, qt.status, qt.total, qt.currency, c.name AS client_name
                    FROM quotes qt JOIN clients c ON c.id = qt.client_id
-                  WHERE $own AND (qt.quote_no LIKE ? OR qt.title LIKE ? OR c.name LIKE ?)
+                  WHERE " . str_replace(['q.id', 'q.client_id', 'q.created_by'], ['qt.id', 'qt.client_id', 'qt.created_by'], quote_scope_sql()) . " AND (qt.quote_no LIKE ? OR qt.title LIKE ? OR c.name LIKE ?)
                   ORDER BY qt.updated_at DESC LIMIT 6", [$l, $l, $l])->fetchAll();
 
-    $projWho = $seeAll ? '1 = 1' : "(c.owner_id = $me OR p.manager_id = $me OR EXISTS (SELECT 1 FROM project_tasks t WHERE t.project_id = p.id AND t.assignee_user_id = $me))";
+    $projWho = project_scope_sql();
     $projects = q("SELECT p.id, p.project_no, p.title, p.status, p.purchase_order, c.name AS client_name
                      FROM projects p JOIN clients c ON c.id = p.client_id
                     WHERE $projWho AND (p.title LIKE ? OR p.purchase_order LIKE ? OR c.name LIKE ?" . ($num !== '' ? ' OR p.project_no = ' . (int) $num : '') . ")
                     ORDER BY p.created_at DESC LIMIT 6", [$l, $l, $l])->fetchAll();
 
-    $invKind = can('vendor_invoices') ? '1 = 1' : "i.kind = 'client'";
-    $invOwn = $seeAll || can('invoices.all') ? '1 = 1' : 'c.owner_id = ' . $me;
+    $invKind = "(i.kind = 'vendor' AND " . scope_sql(view_scope('vendor_invoices'), ['i.created_by']) . ')';
+    $invOwn = "(i.kind = 'client' AND (" . scope_sql(view_scope('invoices'), ['c.owner_id', 'i.created_by']) . ' OR ' . shared_sql('invoice', 'i.id') . '))';
     $invoices = q("SELECT i.id, i.kind, i.invoice_no, i.status, i.total, i.currency, COALESCE(c.name, v.name) AS party
                      FROM invoices i LEFT JOIN clients c ON c.id = i.client_id LEFT JOIN vendors v ON v.id = i.vendor_id
-                    WHERE $invKind AND (i.kind = 'vendor' OR $invOwn) AND (i.invoice_no LIKE ? OR i.vendor_ref LIKE ? OR c.name LIKE ? OR v.name LIKE ?)
+                    WHERE ($invKind OR $invOwn) AND (i.invoice_no LIKE ? OR i.vendor_ref LIKE ? OR c.name LIKE ? OR v.name LIKE ?)
                     ORDER BY i.issue_date DESC LIMIT 6", [$l, $l, $l, $l])->fetchAll();
 
     $vendors = q("SELECT v.id, v.name, v.company, v.status, v.native_language
-                    FROM vendors v WHERE v.name LIKE ? OR v.company LIKE ? OR v.email LIKE ?
+                    FROM vendors v WHERE " . scope_sql(perm('vendors', 'view'), ['v.created_by']) . " AND (v.name LIKE ? OR v.company LIKE ? OR v.email LIKE ?)
                    ORDER BY v.name LIMIT 6", [$l, $l, $l])->fetchAll();
 
-    $caseWho = can('cases.all') ? '1 = 1' : "(k.assigned_to = $me OR k.created_by = $me OR " . ($seeAll ? 'k.client_id IS NOT NULL' : "c.owner_id = $me") . ')';
+    $caseWho = '(' . scope_sql(view_scope('cases'), ['k.assigned_to', 'k.created_by', 'c.owner_id']) . ' OR ' . shared_sql('case', 'k.id') . ')';
     $cases = q("SELECT k.id, k.case_no, k.title, k.status, COALESCE(c.name, v.name) AS party
                   FROM cases k LEFT JOIN clients c ON c.id = k.client_id LEFT JOIN vendors v ON v.id = k.vendor_id
                  WHERE $caseWho AND (k.title LIKE ? OR c.name LIKE ? OR v.name LIKE ?" . ($num !== '' ? ' OR k.case_no = ' . (int) $num : '') . ")

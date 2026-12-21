@@ -2,10 +2,11 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { money, date, today, mainCurrency, PAYMENT_METHODS } from '../format.js';
 import { Confirm, Field, FormModal, Loading, Modal, useLoad, useToast } from '../ui.jsx';
-import { useSession, can } from '../session.js';
+import { useSession, can, allow } from '../session.js';
 import { ExportButton } from '../csv.jsx';
 import { Timeline } from './Activities.jsx';
 import { EmailComposer } from './Files.jsx';
+import { ShareButton } from './Share.jsx';
 
 export const INVOICE_STATUSES = [
   { id: 'open', label: 'Open' }, { id: 'overdue', label: 'Overdue' }, { id: 'paid', label: 'Paid' }, { id: 'cancelled', label: 'Cancelled' },
@@ -56,7 +57,7 @@ export default function Invoices() {
             <option value="">All statuses</option>
             {INVOICE_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
-          <ExportButton name={kind === 'client' ? 'invoices' : 'vendor-invoices'} rows={rows} columns={[
+          <ExportButton mod={kind === 'client' ? 'invoices' : 'vendor_invoices'} name={kind === 'client' ? 'invoices' : 'vendor-invoices'} rows={rows} columns={[
             ['Invoice', (i) => i.invoice_no], ...(kind === 'vendor' ? [['Vendor ref', (i) => i.vendor_ref]] : []), [who, (i) => i.client_name || i.vendor_name],
             ['Status', (i) => (i.overdue ? 'Overdue' : i.status.charAt(0).toUpperCase() + i.status.slice(1))], ['Issued', (i) => i.issue_date], ['Due', (i) => i.due_date],
             ['Currency', (i) => i.currency], ['Total', (i) => i.total], ['Paid on', (i) => i.paid_date]]} />
@@ -349,7 +350,8 @@ export function InvoiceDetail({ id }) {
             <button className="btn" onClick={() => setModal('paid')}>Mark paid</button>
           </>}
           {inv.can_edit && inv.status !== 'open' && <button className="btn ghost" onClick={() => setStatus('open', 'Invoice reopened.')}>Reopen</button>}
-          {user.role === 'admin' && <button className="btn ghost danger-text" onClick={() => setModal('delete')}>Delete</button>}
+          {inv.can_share && inv.kind === 'client' && <ShareButton type="invoice" id={inv.id} />}
+          {inv.can_delete && <button className="btn ghost danger-text" onClick={() => setModal('delete')}>Delete</button>}
         </div>
       </header>
 

@@ -269,7 +269,7 @@ export default function FollowUps() {
           <select aria-label="When" value={whenF} onChange={(e) => setWhen(e.target.value)}>
             {WHEN.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}
           </select>
-          <ExportButton name="follow-ups" rows={rows} columns={[
+          <ExportButton mod="activities" name="follow-ups" rows={rows} columns={[
             ['Follow-up', (a) => a.subject], ['Details', (a) => a.body], ['Due', (a) => a.due_at], ['Done', (a) => a.done_at],
             ['Assigned to', (a) => a.assigned_name], ['Client', (a) => a.client_name], ['Vendor', (a) => a.vendor_name],
             ['Quote', (a) => a.quote_no], ['Project', (a) => a.project_no], ['Added by', (a) => a.created_by_name]]} />

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { money, CLIENT_TYPES, clientTypeLabel, LEAD_STATUSES, leadStatusLabel, lookupName } from '../format.js';
 import { Loading, useLoad } from '../ui.jsx';
-import { useSession } from '../session.js';
+import { useSession, allow } from '../session.js';
 import { ClientForm, useLookups } from '../forms.jsx';
 import { ExportButton } from '../csv.jsx';
 
@@ -70,7 +70,7 @@ export default function Clients() {
           <select aria-label="Sort by" value={sort} onChange={(e) => setSort(e.target.value)}>
             {Object.entries(SORTS).map(([k, s]) => <option key={k} value={k}>Sort: {s.label}</option>)}
           </select>
-          <ExportButton name="clients-and-leads" rows={rows} columns={[
+          <ExportButton mod="clients" name="clients-and-leads" rows={rows} columns={[
             ['Name', (r) => r.name], ['Company', (r) => r.company], ['Lead / client', (r) => (r.lead_status === 'converted' ? 'Client' : 'Lead: ' + leadStatusLabel(r.lead_status))],
             ['Type', (r) => clientTypeLabel(r.client_type)], ['Lead source', (r) => lookupName(lookups, 'lead_source', r.lead_source_id)],
             ['Industry', (r) => lookupName(lookups, 'industry', r.industry_id)], ['Email', (r) => r.email], ['Phone', (r) => r.phone],
@@ -78,8 +78,10 @@ export default function Clients() {
             ['Language pairs', (r) => (r.language_pairs || []).map((p) => p.source + ' → ' + p.target).join('; ')], ['Services', (r) => (r.services || []).join('; ')],
             ['Salesperson', (r) => r.owner_name], ['Open quotes', (r) => r.open_quotes], ['Open quote value', (r) => r.open_value],
             ['Projects', (r) => r.projects], ['Project value', (r) => r.total_value], ['Last project', (r) => r.last_project], ['Added', (r) => r.created_at]]} />
-          <button className="btn ghost" onClick={() => setAdding('client')}>New client</button>
-          <button className="btn" onClick={() => setAdding('lead')}>New lead</button>
+          {allow(user, 'clients', 'create') && <>
+            <button className="btn ghost" onClick={() => setAdding('client')}>New client</button>
+            <button className="btn" onClick={() => setAdding('lead')}>New lead</button>
+          </>}
         </div>
       </header>
 

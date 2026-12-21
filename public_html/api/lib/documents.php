@@ -18,14 +18,14 @@ function doc_owner_check(string $type, int $id, bool $write): void
     switch ($type) {
         case 'client':  visible_client($id, $write); return;
         case 'project': $p = visible_project($id, false);
-                        if ($write && !works_on_project($p)) visible_client((int) $p['client_id'], true);
+                        if ($write && !works_on_project($p)) visible_project($id, true);
                         return;
         case 'task':    visible_task($id, true); return;
         case 'vendor':  require_login(); q('SELECT id FROM vendors WHERE id = ?', [$id])->fetch() ?: json_fail('Vendor not found.', 404); return;
         case 'case':    visible_case($id); return;
         case 'expense': visible_expense($id, $write); return;
-        case 'employee': require_perm('hr'); q('SELECT id FROM employees WHERE id = ?', [$id])->fetch() ?: json_fail('Employee not found.', 404); return;
-        case 'company': require_login(); if ($write && !can('company_docs')) json_fail('Only admins can change company documents.', 403); return;
+        case 'employee': require_login(); require_employee($id, $write ? 'edit' : 'view'); return;
+        case 'company': require_login(); if ($write && !has_flag('company_docs')) json_fail('Your role cannot change company documents.', 403); return;
     }
     json_fail('Unknown record.', 422);
 }
@@ -45,7 +45,7 @@ const DOC_SELECT = 'SELECT d.id, d.client_id, d.project_id, d.task_id, d.vendor_
 function doc_row(array $d): array
 {
     $me = current_user()['id'];
-    $d['can_delete'] = is_admin() || (int) $d['uploaded_by'] === $me;
+    $d['can_delete'] = in_scope(perm('documents', 'delete'), [$d['uploaded_by']]);
     $d['inline'] = in_array($d['mime'], DOC_SAFE_INLINE, true);
     return $d;
 }
@@ -106,6 +106,8 @@ function documents_create(): void
     $type = (string) ($_POST['owner'] ?? '');
     $id = (int) ($_POST['owner_id'] ?? 0);
     if (!in_array($type, [...DOC_OWNERS, 'company'], true)) json_fail('Say which record the file belongs to.', 422);
+    // Receipts on your own expense are always allowed; other uploads need the role's Documents "create" right.
+    if ($type !== 'expense' && $type !== 'company' && !perm('documents', 'create')) json_fail('Your role cannot upload files.', 403);
     doc_owner_check($type, $id, true);
     $links = $type === 'company' ? ['is_company' => 1] : [$type . '_id' => $id];
     $title = trim((string) ($_POST['title'] ?? '')) ?: null;
@@ -174,8 +176,9 @@ function documents_delete(int $id): void
 {
     require_login();
     $d = visible_document($id);
-    if (!is_admin() && (int) $d['uploaded_by'] !== current_user()['id']) json_fail('Only the person who uploaded it or an admin can delete this file.', 403);
+    if (!in_scope(perm('documents', 'delete'), [$d['uploaded_by']])) json_fail('Your role cannot delete this file.', 403);
     q('DELETE FROM documents WHERE id = ?', [$id]);
+    audit('delete', "Deleted the file {$d['file_name']}");
     storage_delete($d['storage'], $d['storage_key']);
     json_out(['ok' => true]);
 }

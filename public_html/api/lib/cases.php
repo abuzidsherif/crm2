@@ -14,14 +14,21 @@ const CASE_SELECT = 'SELECT k.*, c.name AS client_name, c.owner_id, p.project_no
 /** A case the user may see (or change). */
 function visible_case(int $id, bool $forWrite = false): array
 {
-    $k = q('SELECT * FROM cases WHERE id = ?', [$id])->fetch();
+    $k = q('SELECT k.*, c.owner_id FROM cases k LEFT JOIN clients c ON c.id = k.client_id WHERE k.id = ?', [$id])->fetch();
     if (!$k) json_fail('Case not found.', 404);
-    $u = current_user();
-    if (can('cases.all') || (int) $k['assigned_to'] === $u['id'] || (int) $k['created_by'] === $u['id']) return $k;
-    if ($k['client_id']) { visible_client((int) $k['client_id'], $forWrite); return $k; }
-    if ($k['project_id']) { visible_project((int) $k['project_id'], $forWrite); return $k; }
-    if (!can('vendors.manage')) json_fail('Case not found.', 404);
+    if (!case_allowed($k, $forWrite ? 'edit' : 'view')) json_fail('Case not found.', 404);
+    unset($k['owner_id']);
     return $k;
+}
+
+/** People on a case: who it is assigned to, who opened it, and the client's owner. */
+function case_allowed(array $k, string $action): bool
+{
+    if (!array_key_exists('owner_id', $k)) $k['owner_id'] = $k['client_id'] ? q('SELECT owner_id FROM clients WHERE id = ?', [$k['client_id']])->fetchColumn() : null;
+    $people = $action === 'delete' ? [$k['created_by'], $k['owner_id']] : [$k['assigned_to'], $k['created_by'], $k['owner_id']];
+    if (in_scope($action === 'view' ? view_scope('cases') : perm('cases', $action), $people)) return true;
+    if ($action === 'delete') return false;
+    return share_ok('case', (int) $k['id'], $action === 'edit');
 }
 
 function case_row(array $k): array
@@ -41,15 +48,7 @@ function cases_list(): void
     if ($v = $id('client')) visible_client($v);
     if ($v = $id('project')) visible_project($v, false);
     if ($v = $id('task')) visible_task($v, true);
-    if (!can('cases.all')) {
-        $vis = ['k.assigned_to = ?', 'k.created_by = ?'];
-        array_push($args, $u['id'], $u['id']);
-        if (sees_all()) $vis[] = 'k.client_id IS NOT NULL';
-        else { $vis[] = 'c.owner_id = ?'; $args[] = $u['id']; }
-        if (can('projects.all')) $vis[] = 'k.project_id IS NOT NULL';
-        if (can('vendors.manage')) $vis[] = '(k.client_id IS NULL AND k.project_id IS NULL)';
-        $where[] = '(' . implode(' OR ', $vis) . ')';
-    }
+    $where[] = '(' . scope_sql(view_scope('cases'), ['k.assigned_to', 'k.created_by', 'c.owner_id']) . ' OR ' . shared_sql('case', 'k.id') . ')';
     $status = $_GET['status'] ?? '';
     if ($status === 'open' || $status === 'completed') { $where[] = 'k.status = ?'; $args[] = $status; }
     if ($status === 'overdue') { $where[] = 'k.status = "open" AND k.due_date < CURDATE()'; }
@@ -70,19 +69,14 @@ function cases_get(int $id): void
     $k = case_row(q(CASE_SELECT . ' WHERE k.id = ?', [$id])->fetch());
     $k['contacts'] = q('SELECT ct.id, ct.name, ct.job_title, ct.email FROM case_contacts cc JOIN client_contacts ct ON ct.id = cc.contact_id WHERE cc.case_id = ? ORDER BY ct.name', [$id])->fetchAll();
     $k['can_edit'] = case_can_edit($k);
-    $k['can_delete'] = is_admin() || can('cases.all') || (int) $k['created_by'] === current_user()['id'];
+    $k['can_delete'] = case_allowed($k, 'delete');
+    $k['can_share'] = $k['can_edit'];
     json_out($k);
 }
 
 function case_can_edit(array $k): bool
 {
-    $u = current_user();
-    if (is_admin() || can('cases.all') || (int) $k['assigned_to'] === $u['id'] || (int) $k['created_by'] === $u['id']) return true;
-    if ($k['client_id']) {
-        $owner = (int) q('SELECT owner_id FROM clients WHERE id = ?', [$k['client_id']])->fetchColumn();
-        return $owner === $u['id'] || edits_all();
-    }
-    return can('vendors.manage');
+    return case_allowed($k, 'edit');
 }
 
 /** Validated fields; links are checked against what the user may see. */
@@ -130,7 +124,7 @@ function case_contacts_save(int $caseId, array $in): void
 
 function cases_create(): void
 {
-    $u = require_login();
+    $u = require_create('cases');
     $in = body();
     $f = case_fields($in, false);
     $f['created_by'] = $u['id'];
@@ -173,8 +167,10 @@ function cases_update(int $id): void
 function cases_delete(int $id): void
 {
     $k = visible_case($id);
-    if (!is_admin() && !can('cases.all') && (int) $k['created_by'] !== current_user()['id']) json_fail('Only the person who opened the case or an admin can delete it.', 403);
+    if (!case_allowed($k, 'delete')) json_fail('Your role cannot delete this case.', 403);
     q('DELETE FROM cases WHERE id = ?', [$id]);
+    q('DELETE FROM record_shares WHERE record_type = "case" AND record_id = ?', [$id]);
+    audit('delete', "Deleted case #{$k['case_no']} {$k['title']}");
     documents_sweep();
     json_out(['ok' => true]);
 }
