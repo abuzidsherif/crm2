@@ -28,6 +28,7 @@ require __DIR__ . '/lib/projects.php';
 require __DIR__ . '/lib/tasks.php';
 require __DIR__ . '/lib/tm.php';
 require __DIR__ . '/lib/vendors.php';
+require __DIR__ . '/lib/invoices.php';
 require __DIR__ . '/lib/dashboard.php';
 
 db(); // connects and applies any new database migrations first
@@ -85,6 +86,14 @@ $routes = [
     'DELETE tm/:id'           => fn() => project_tm_delete($id),
     'POST projects/:id/notes' => fn() => project_notes_create($id),
     'DELETE project-notes/:id' => fn() => project_notes_delete($id),
+    'GET invoices'            => fn() => invoices_list(),
+    'POST invoices'           => fn() => invoices_create(),
+    'GET invoices/:id'        => fn() => invoices_get($id),
+    'PATCH invoices/:id'      => fn() => invoices_update($id),
+    'DELETE invoices/:id'     => fn() => invoices_delete($id),
+    'GET invoiceable'         => fn() => invoiceable(),
+    'GET settings'            => fn() => settings_get(),
+    'PATCH settings'          => fn() => settings_update(),
     'GET vendors'             => fn() => vendors_list(),
     'POST vendors'            => fn() => vendors_create(),
     'GET vendors/:id'         => fn() => vendors_get($id),

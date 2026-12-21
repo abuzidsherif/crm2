@@ -182,6 +182,7 @@ function sample_data_remove(): void
 {
     require_admin();
     $n = q('DELETE FROM clients WHERE is_sample = 1')->rowCount();   // their contacts, deals, projects and tasks go with them
+    q('DELETE FROM invoices WHERE is_sample = 1');
     $v = q('DELETE FROM vendors WHERE is_sample = 1')->rowCount();
     json_out(['removed' => $n, 'vendors_removed' => $v]);
 }

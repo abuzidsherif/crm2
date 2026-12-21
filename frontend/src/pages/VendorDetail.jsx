@@ -3,6 +3,8 @@ import { api } from '../api.js';
 import { money, date, stars, vendorStatusLabel, vendorTypeLabel, websiteLabel, taskStatusLabel, mainCurrency } from '../format.js';
 import { Confirm, Loading, useLoad } from '../ui.jsx';
 import { VendorForm } from '../forms.jsx';
+import { InvoicesSection } from './Invoices.jsx';
+import { useSession } from '../session.js';
 
 function Detail({ label, value }) {
   return <><dt>{label}</dt><dd>{value || <span className="muted">—</span>}</dd></>;
@@ -10,6 +12,7 @@ function Detail({ label, value }) {
 
 export default function VendorDetail({ id }) {
   const { data: v, error, reload } = useLoad('vendors/' + id);
+  const { user } = useSession();
   const [modal, setModal] = useState(null);
   if (!v) return (<><a className="back" href="#/vendors">← All vendors</a><Loading error={error} onRetry={reload} /></>);
 
@@ -113,6 +116,8 @@ export default function VendorDetail({ id }) {
           </div>
         )}
       </section>
+
+      {user.role === 'admin' && <InvoicesSection kind="vendor" partyId={v.id} canCreate />}
 
       {modal === 'edit' && <VendorForm vendor={v} onClose={() => setModal(null)} onSaved={reload} />}
       {modal === 'delete' && <Confirm title={`Delete ${v.name}?`} text="The vendor and their rates are deleted. Their tasks stay on the projects, without a vendor. If you just stopped working with them, set the status to Inactive instead."

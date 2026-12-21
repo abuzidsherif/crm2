@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { api } from '../api.js';
 import { LOOKUP_KINDS } from '../format.js';
+import { CompanySettings } from './Invoices.jsx';
 import { Confirm, Field, FormModal, Loading, useLoad, useToast } from '../ui.jsx';
 
 /** Admin page: the choices offered in the lead form (sources, company types, industries, classes). */
@@ -12,9 +13,10 @@ export default function Lists() {
       <header className="page-head">
         <div>
           <h1>Lists</h1>
-          <p className="muted">The choices offered in the lead and project forms.</p>
+          <p className="muted">Your company details for invoices, and the choices offered in the lead, project and task forms.</p>
         </div>
       </header>
+      <CompanySettings />
       <div className="lists-grid">
         {LOOKUP_KINDS.map((k) => <ListCard key={k.id} kind={k} items={data[k.id] || []} reload={reload} />)}
       </div>

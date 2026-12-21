@@ -5,6 +5,7 @@ import { Confirm, Loading, StageBadge, useLoad, useToast } from '../ui.jsx';
 import { useSession } from '../session.js';
 import { ClientForm, ContactForm, DealForm, ProjectForm, useLookups } from '../forms.jsx';
 import { ProjectTable } from './Projects.jsx';
+import { InvoicesSection } from './Invoices.jsx';
 
 export default function ClientDetail({ id }) {
   const { user } = useSession();
@@ -206,6 +207,8 @@ export default function ClientDetail({ id }) {
           ? <p className="muted">No projects yet. Won deals become projects automatically, and you can add projects by hand.</p>
           : <ProjectTable rows={c.projects} />}
       </section>
+
+      {c.lead_status === 'converted' && <InvoicesSection kind="client" partyId={c.id} canCreate={edit} />}
 
       {modal?.kind === 'contact' && <ContactForm clientId={c.id} contact={modal.item} onClose={close} onSaved={reload} />}
       {modal?.kind === 'delContact' && <Confirm title={`Delete ${modal.item.name}?`} text="This contact will be removed from this company."
