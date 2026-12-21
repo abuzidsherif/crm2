@@ -155,7 +155,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .stage-select { width: auto; min-width: 150px; border-color: color-mix(in srgb, var(--st) 50%, var(--line)); font-weight: 500; }
 
 /* ---------- Pipeline board ---------- */
-.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(250px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 12px; scroll-snap-type: x proximity; align-items: start; }
+.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(205px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 12px; scroll-snap-type: x proximity; align-items: start; }
 .column { background: var(--soft); border-radius: 14px; border-top: 4px solid var(--st); scroll-snap-align: start; min-height: 300px; transition: background 0.15s; }
 .column.over { background: color-mix(in srgb, var(--st) 14%, var(--soft)); outline: 2px dashed var(--st); }
 .column header { padding: 12px 14px 8px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
@@ -172,7 +172,7 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .deal-open b { display: block; font-size: 14.5px; line-height: 1.35; }
 .deal-client { display: block; font-size: 13px; margin-top: 3px; color: var(--mute); }
 .deal-client:hover { color: var(--acc); }
-.deal-meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-top: 10px; }
+.deal-meta { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; margin-top: 10px; }
 .deal-meta b { font-variant-numeric: tabular-nums; }
 .deal-meta small { color: var(--mute); }
 .deal-foot { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
@@ -317,6 +317,7 @@ dl.details dt { color: var(--mute); font-size: 14px; }
 dl.details dd { margin: 0; white-space: pre-line; }
 .pre { white-space: pre-line; }
 .profile h2 + p.pre { margin-top: 0; }
+.profile .links + h2, .profile p + h2 { margin-top: 22px; }
 .note-form { display: grid; gap: 8px; margin-bottom: 16px; }
 .note-form .btn { justify-self: start; }
 .note-list { list-style: none; margin: 0; padding: 0; }
