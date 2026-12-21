@@ -21,6 +21,7 @@ set_exception_handler(function (Throwable $e) {
 require __DIR__ . '/lib/core.php';
 require __DIR__ . '/lib/auth.php';
 require __DIR__ . '/lib/users.php';
+require __DIR__ . '/lib/leads.php';
 require __DIR__ . '/lib/clients.php';
 require __DIR__ . '/lib/deals.php';
 require __DIR__ . '/lib/projects.php';
@@ -55,6 +56,17 @@ $routes = [
     'GET clients/:id'     => fn() => clients_get($id),
     'PATCH clients/:id'   => fn() => clients_update($id),
     'DELETE clients/:id'  => fn() => clients_delete($id),
+    'POST clients/:id/convert'  => fn() => clients_convert($id),
+    'POST clients/:id/contacts' => fn() => contacts_create($id),
+    'PATCH contacts/:id'  => fn() => contacts_update($id),
+    'DELETE contacts/:id' => fn() => contacts_delete($id),
+    'POST clients/:id/notes' => fn() => notes_create($id),
+    'DELETE notes/:id'    => fn() => notes_delete($id),
+
+    'GET lookups'         => fn() => lookups_list(),
+    'POST lookups'        => fn() => lookups_create(),
+    'PATCH lookups/:id'   => fn() => lookups_update($id),
+    'DELETE lookups/:id'  => fn() => lookups_delete($id),
 
     'GET deals'           => fn() => deals_list(),
     'POST deals'          => fn() => deals_create(),

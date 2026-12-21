@@ -23,6 +23,7 @@ function stage_field(array $in): string
 function record_win(array $deal): void
 {
     project_from_won_deal($deal);
+    convert_on_win((int) $deal['client_id']);
 }
 
 function deals_list(): void

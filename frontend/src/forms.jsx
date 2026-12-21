@@ -1,83 +1,179 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { STAGES, today, CLIENT_TYPES, LANGUAGES, PROJECT_STATUSES, SERVICES, PRICE_UNITS, INDUSTRIES, TASK_STATUSES, money, mainCurrency, timeZones, localTimeZone, hhmm } from './format.js';
+import { STAGES, today, CLIENT_TYPES, LEAD_STATUSES, COMPANY_SIZES, REGIONS, LOOKUP_KINDS, LANGUAGES, PROJECT_STATUSES, SERVICES, PRICE_UNITS, INDUSTRIES, TASK_STATUSES, money, mainCurrency, timeZones, localTimeZone, hhmm } from './format.js';
 import { Field, FormModal } from './ui.jsx';
 import { useSession } from './session.js';
 
-/** Editable list of source → target language rows. */
-function LanguagePairs({ pairs, onChange }) {
+/** Editable list of language pairs, each with an optional service and agreed rate. */
+function LanguagePairs({ pairs, onChange, defaultCurrency }) {
   const set = (i, k, v) => onChange(pairs.map((p, j) => (j === i ? { ...p, [k]: v } : p)));
   return (
-    <div className="pairs">
+    <div className="pairs rates">
       <datalist id="lang-options">{LANGUAGES.map((l) => <option key={l} value={l} />)}</datalist>
+      <datalist id="pair-service-options">{SERVICES.map((l) => <option key={l} value={l} />)}</datalist>
+      <datalist id="pair-unit-options">{PRICE_UNITS.map((l) => <option key={l} value={l} />)}</datalist>
       {pairs.map((p, i) => (
         <div className="pair-row" key={i}>
           <input aria-label={`Source language ${i + 1}`} list="lang-options" placeholder="From, e.g. English" value={p.source} onChange={(e) => set(i, 'source', e.target.value)} />
           <span aria-hidden="true">→</span>
           <input aria-label={`Target language ${i + 1}`} list="lang-options" placeholder="To, e.g. French" value={p.target} onChange={(e) => set(i, 'target', e.target.value)} />
+          <input aria-label={`Service ${i + 1}`} list="pair-service-options" placeholder="Service (optional)" value={p.service ?? ''} onChange={(e) => set(i, 'service', e.target.value)} />
+          <input aria-label={`Rate ${i + 1}`} inputMode="decimal" placeholder="Rate" value={p.rate ?? ''} onChange={(e) => set(i, 'rate', e.target.value)} />
+          <input aria-label={`Currency ${i + 1}`} placeholder={defaultCurrency} maxLength={3} value={p.currency ?? ''} onChange={(e) => set(i, 'currency', e.target.value)} />
+          <input aria-label={`Unit ${i + 1}`} list="pair-unit-options" placeholder="per Word" value={p.unit ?? ''} onChange={(e) => set(i, 'unit', e.target.value)} />
           <button type="button" className="x" aria-label={`Remove pair ${i + 1}`} onClick={() => onChange(pairs.filter((_, j) => j !== i))}>×</button>
         </div>
       ))}
-      <button type="button" className="btn ghost small" onClick={() => onChange([...pairs, { source: pairs.at(-1)?.source ?? '', target: '' }])}>
+      <button type="button" className="btn ghost small" onClick={() => onChange([...pairs, { ...blankPair, source: pairs.at(-1)?.source ?? '', service: pairs.at(-1)?.service ?? '' }])}>
         Add language pair
       </button>
     </div>
   );
 }
+const blankPair = { source: '', target: '', service: '', unit: '', rate: '', currency: '' };
 
-export function ClientForm({ client, onSaved, onClose }) {
+/** The admin-managed lists (lead sources, company types…), loaded once per form. */
+export function useLookups() {
+  const [l, setL] = useState(null);
+  useEffect(() => { api('lookups').then(setL).catch(() => setL({})); }, []);
+  return l;
+}
+
+const CLIENT_KEYS = ['name', 'company', 'client_type', 'lead_status', 'lead_source_id', 'company_type_id', 'industry_id', 'company_class_id',
+  'company_size', 'region', 'country', 'email', 'phone', 'websites', 'linkedin', 'facebook', 'twitter', 'address', 'billing_address',
+  'currency', 'notes'];
+
+export function ClientForm({ client, lead = false, onSaved, onClose }) {
   const { user } = useSession();
   const isAdmin = user.role === 'admin';
+  const lookups = useLookups();
   const [users, setUsers] = useState([]);
   useEffect(() => { if (isAdmin) api('users').then((u) => setUsers(u.filter((x) => +x.active))).catch(() => {}); }, [isAdmin]);
-  const initial = client
-    ? { ...client, owner_id: client.owner_id ?? '', client_type: client.client_type ?? '', websites: client.websites ?? '',
-        language_pairs: client.language_pairs?.length ? client.language_pairs : [{ source: '', target: '' }] }
-    : { name: '', company: '', client_type: '', websites: '', email: '', phone: '', country: '', notes: '', owner_id: user.id,
-        language_pairs: [{ source: '', target: '' }] };
+  const initial = Object.fromEntries(CLIENT_KEYS.map((k) => [k, client?.[k] ?? '']));
+  initial.owner_id = client ? client.owner_id ?? '' : user.id;
+  if (!client) initial.lead_status = lead ? 'pipeline' : 'converted';
+  initial.language_pairs = client?.language_pairs?.length
+    ? client.language_pairs.map((p) => ({ ...blankPair, ...p, rate: trimNum(p.rate), unit: p.unit ?? '', currency: p.currency ?? '' }))
+    : [{ ...blankPair }];
+  const isLead = (v) => v.lead_status !== 'converted';
+  const pick = (kind, field, v, set) => (
+    <Field label={LOOKUP_KINDS.find((k) => k.id === kind).one}>
+      <select value={v[field] ?? ''} onChange={set(field)}>
+        <option value="">{lookups ? 'Not set' : 'Loading…'}</option>
+        {(lookups?.[kind] || []).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+      </select>
+    </Field>
+  );
   return (
     <FormModal
-      wide
-      title={client ? 'Edit client' : 'New client'}
+      xwide
+      title={client ? 'Edit ' + (client.lead_status === 'converted' ? 'client' : 'lead') : lead ? 'New lead' : 'New client'}
       initial={initial}
-      submitLabel={client ? 'Save changes' : 'Add client'}
+      submitLabel={client ? 'Save changes' : lead ? 'Add lead' : 'Add client'}
       onClose={onClose}
       onSubmit={async (v) => {
-        const body = { name: v.name, company: v.company, email: v.email, phone: v.phone, country: v.country, notes: v.notes,
-          client_type: v.client_type, websites: v.websites, language_pairs: v.language_pairs };
+        const body = Object.fromEntries(CLIENT_KEYS.map((k) => [k, v[k]]));
+        body.language_pairs = v.language_pairs;
         if (isAdmin) body.owner_id = v.owner_id === '' ? null : Number(v.owner_id);
         const r = client ? await api('clients/' + client.id, { method: 'PATCH', body }) : await api('clients', { method: 'POST', body });
         onSaved?.(client ? client.id : r.id);
       }}
     >
       {(v, set, setV) => (<>
-        <Field label="Contact name"><input value={v.name ?? ''} onChange={set('name')} required maxLength={160} /></Field>
-        <Field label="Company" hint="(optional)"><input value={v.company ?? ''} onChange={set('company')} maxLength={160} /></Field>
+        <h3 className="form-section full">Company</h3>
+        <Field label="Company / client name"><input value={v.name} onChange={set('name')} required maxLength={160} /></Field>
+        <Field label="Legal or parent company" hint="(optional)"><input value={v.company} onChange={set('company')} maxLength={160} /></Field>
+        <Field label="Status">
+          <select value={v.lead_status} onChange={set('lead_status')}>
+            {LEAD_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.id === 'converted' ? 'Client (converted)' : 'Lead: ' + s.label}</option>)}
+          </select>
+        </Field>
         <Field label="Client type">
           <select value={v.client_type} onChange={set('client_type')}>
             <option value="">Not set</option>
             {CLIENT_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
           </select>
         </Field>
-        <Field label="Websites" hint="(one per line)">
-          <textarea rows={2} value={v.websites} onChange={set('websites')} placeholder="example.com" />
+        {pick('lead_source', 'lead_source_id', v, set)}
+        {pick('company_type', 'company_type_id', v, set)}
+        {pick('industry', 'industry_id', v, set)}
+        {pick('company_class', 'company_class_id', v, set)}
+        <Field label="Company size">
+          <select value={v.company_size} onChange={set('company_size')}>
+            <option value="">Not set</option>
+            {COMPANY_SIZES.map((s) => <option key={s} value={s}>{s} employees</option>)}
+          </select>
         </Field>
-        <Field label="Email" hint="(optional)"><input type="email" value={v.email ?? ''} onChange={set('email')} /></Field>
-        <Field label="Phone" hint="(optional)"><input type="tel" value={v.phone ?? ''} onChange={set('phone')} /></Field>
-        <Field label="Country" hint="(optional)"><input value={v.country ?? ''} onChange={set('country')} /></Field>
-        {isAdmin && (
+        {isAdmin ? (
           <Field label="Owner (salesperson)">
             <select value={v.owner_id ?? ''} onChange={set('owner_id')}>
               <option value="">Nobody</option>
               {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
           </Field>
-        )}
+        ) : <div />}
+
+        <h3 className="form-section full">Contact details</h3>
+        <Field label="Email" hint="(general)"><input type="email" value={v.email} onChange={set('email')} /></Field>
+        <Field label="Phone"><input type="tel" value={v.phone} onChange={set('phone')} /></Field>
+        <Field label="Country"><input value={v.country} onChange={set('country')} maxLength={80} /></Field>
+        <Field label="Region">
+          <select value={v.region} onChange={set('region')}>
+            <option value="">Not set</option>
+            {REGIONS.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+          </select>
+        </Field>
+        <Field label="Websites" hint="(one per line)"><textarea rows={2} value={v.websites} onChange={set('websites')} placeholder="example.com" /></Field>
+        <Field label="LinkedIn"><input value={v.linkedin} onChange={set('linkedin')} placeholder="linkedin.com/company/…" /></Field>
+        <Field label="Facebook"><input value={v.facebook} onChange={set('facebook')} /></Field>
+        <Field label="X / Twitter"><input value={v.twitter} onChange={set('twitter')} /></Field>
+        <p className="hint full">Add the people you deal with under <b>Contacts</b> on the {isLead(v) ? 'lead' : 'client'}'s page.</p>
+
+        <h3 className="form-section full">Address and billing</h3>
+        <Field label="Address"><textarea rows={2} value={v.address} onChange={set('address')} maxLength={500} /></Field>
+        <Field label="Billing address"><textarea rows={2} value={v.billing_address} onChange={set('billing_address')} maxLength={500} /></Field>
+        <Field label="Billing currency" hint="(3 letters)"><input value={v.currency} onChange={set('currency')} maxLength={3} placeholder={mainCurrency()} /></Field>
+        <div />
+
+        <h3 className="form-section full">Services and rates</h3>
         <div className="field full">
-          <span>Language pairs</span>
-          <LanguagePairs pairs={v.language_pairs} onChange={(language_pairs) => setV((o) => ({ ...o, language_pairs }))} />
+          <span>Language pairs <small>(service and rate optional)</small></span>
+          <LanguagePairs pairs={v.language_pairs} defaultCurrency={v.currency || mainCurrency()} onChange={(language_pairs) => setV((o) => ({ ...o, language_pairs }))} />
         </div>
-        <Field label="Notes" hint="(optional)" full><textarea rows={4} value={v.notes ?? ''} onChange={set('notes')} /></Field>
+        <Field label="About this company" hint="(optional)" full><textarea rows={3} value={v.notes} onChange={set('notes')} /></Field>
+      </>)}
+    </FormModal>
+  );
+}
+
+/** Add or edit a person at a client. */
+export function ContactForm({ clientId, contact, onSaved, onClose }) {
+  const keys = ['name', 'job_title', 'email', 'mobile_phone', 'office_phone', 'country', 'linkedin', 'skype'];
+  const initial = Object.fromEntries(keys.map((k) => [k, contact?.[k] ?? '']));
+  initial.is_primary = !!Number(contact?.is_primary ?? 0);
+  return (
+    <FormModal
+      wide
+      title={contact ? 'Edit contact' : 'New contact'}
+      initial={initial}
+      submitLabel={contact ? 'Save changes' : 'Add contact'}
+      onClose={onClose}
+      onSubmit={async (v) => {
+        if (contact) await api('contacts/' + contact.id, { method: 'PATCH', body: v });
+        else await api('clients/' + clientId + '/contacts', { method: 'POST', body: v });
+        onSaved?.();
+      }}
+    >
+      {(v, set) => (<>
+        <Field label="Name"><input value={v.name} onChange={set('name')} required maxLength={160} /></Field>
+        <Field label="Job title"><input value={v.job_title} onChange={set('job_title')} maxLength={120} placeholder="e.g. Vendor manager" /></Field>
+        <Field label="Email"><input type="email" value={v.email} onChange={set('email')} /></Field>
+        <Field label="Country"><input value={v.country} onChange={set('country')} maxLength={80} /></Field>
+        <Field label="Mobile phone"><input type="tel" value={v.mobile_phone} onChange={set('mobile_phone')} /></Field>
+        <Field label="Office phone"><input type="tel" value={v.office_phone} onChange={set('office_phone')} /></Field>
+        <Field label="LinkedIn"><input value={v.linkedin} onChange={set('linkedin')} placeholder="linkedin.com/in/…" /></Field>
+        <Field label="Skype / Teams"><input value={v.skype} onChange={set('skype')} maxLength={120} /></Field>
+        <label className="check full"><input type="checkbox" checked={v.is_primary} onChange={set('is_primary')} /> Main contact</label>
       </>)}
     </FormModal>
   );

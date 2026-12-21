@@ -104,3 +104,29 @@ export const TASK_STATUSES = [
   { id: 'cancelled', label: 'Cancelled' },
 ];
 export const taskStatusLabel = (id) => TASK_STATUSES.find((s) => s.id === id)?.label ?? id;
+
+/* ---------- Leads ---------- */
+export const LEAD_STATUSES = [
+  { id: 'pipeline', label: 'In pipeline' },
+  { id: 'in_contact', label: 'In contact' },
+  { id: 'contracted', label: 'Contracted' },
+  { id: 'not_interested', label: 'Not interested' },
+  { id: 'lost', label: 'Lost' },
+  { id: 'converted', label: 'Client' },
+];
+export const leadStatusLabel = (id) => LEAD_STATUSES.find((s) => s.id === id)?.label ?? id;
+export const COMPANY_SIZES = ['1-10', '11-50', '51-200', '201-500', '501-1000', '1000+'];
+export const REGIONS = [
+  { id: 'africa', label: 'Africa' }, { id: 'asia', label: 'Asia' }, { id: 'europe', label: 'Europe' },
+  { id: 'north_america', label: 'North America' }, { id: 'south_america', label: 'South America' },
+  { id: 'middle_east', label: 'Middle East' }, { id: 'oceania', label: 'Oceania' }, { id: 'other', label: 'Other' },
+];
+export const regionLabel = (id) => REGIONS.find((r) => r.id === id)?.label ?? '';
+export const LOOKUP_KINDS = [
+  { id: 'lead_source', field: 'lead_source_id', label: 'Lead sources', one: 'Lead source' },
+  { id: 'company_type', field: 'company_type_id', label: 'Company types', one: 'Company type' },
+  { id: 'industry', field: 'industry_id', label: 'Industries', one: 'Industry' },
+  { id: 'company_class', field: 'company_class_id', label: 'Company classes', one: 'Class' },
+];
+/** Name of a lookup entry from GET lookups data. */
+export const lookupName = (lookups, kind, id) => (lookups?.[kind] || []).find((l) => l.id === Number(id))?.name ?? '';

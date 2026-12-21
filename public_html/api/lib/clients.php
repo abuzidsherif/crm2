@@ -14,6 +14,19 @@ function client_fields(array $in, bool $partial): array
         'notes'   => fn() => str_field($in, 'notes', 'Notes', false, 5000),
         'client_type' => fn() => client_type_field($in),
         'websites'    => fn() => websites_field($in),
+        'lead_status'     => fn() => enum_field($in, 'lead_status', LEAD_STATUSES, 'Lead status', 'pipeline'),
+        'lead_source_id'  => fn() => lookup_field($in, 'lead_source_id', 'lead_source'),
+        'company_type_id' => fn() => lookup_field($in, 'company_type_id', 'company_type'),
+        'industry_id'     => fn() => lookup_field($in, 'industry_id', 'industry'),
+        'company_class_id'=> fn() => lookup_field($in, 'company_class_id', 'company_class'),
+        'company_size'    => fn() => enum_field($in, 'company_size', COMPANY_SIZES, 'Company size'),
+        'region'          => fn() => enum_field($in, 'region', REGIONS, 'Region'),
+        'address'         => fn() => str_field($in, 'address', 'Address', false, 500),
+        'billing_address' => fn() => str_field($in, 'billing_address', 'Billing address', false, 500),
+        'currency'        => fn() => currency_code_field($in, 'currency'),
+        'linkedin'        => fn() => url_field($in, 'linkedin', 'LinkedIn'),
+        'facebook'        => fn() => url_field($in, 'facebook', 'Facebook'),
+        'twitter'         => fn() => url_field($in, 'twitter', 'X / Twitter'),
     ];
     $out = [];
     foreach ($map as $k => $f) {
@@ -67,7 +80,20 @@ function language_pairs_field(array $in): ?array
         if ($from === '' || $to === '') json_fail('Each language pair needs both a source and a target language.', 422);
         if (mb_strlen($from) > 60 || mb_strlen($to) > 60) json_fail('Language names are too long.', 422);
         if (mb_strtolower($from) === mb_strtolower($to)) json_fail("Source and target can't be the same language ($from).", 422);
-        $pairs[mb_strtolower("$from\t$to")] = [$from, $to];
+        $service = $clean($p['service'] ?? '');
+        $unit = $clean($p['unit'] ?? '');
+        if (mb_strlen($service) > 80 || mb_strlen($unit) > 30) json_fail('Service or unit name is too long.', 422);
+        $rate = null;
+        if (($p['rate'] ?? '') !== '' && $p['rate'] !== null) {
+            $r = str_replace([',', ' '], '', (string) $p['rate']);
+            if (!is_numeric($r) || (float) $r < 0 || (float) $r > 99999999) json_fail("The rate for $from → $to isn't a valid amount.", 422);
+            $rate = round((float) $r, 4);
+        }
+        $cur = strtoupper(trim((string) ($p['currency'] ?? '')));
+        if ($cur !== '' && !preg_match('/^[A-Z]{3}$/', $cur)) json_fail('Currency must be a 3-letter code, like USD or EUR.', 422);
+        $key = mb_strtolower("$from\t$to\t$service");
+        if (isset($pairs[$key])) json_fail("$from → $to" . ($service !== '' ? " ($service)" : '') . ' is listed twice.', 422);
+        $pairs[$key] = [$from, $to, $service, $unit !== '' ? $unit : null, $rate, $cur !== '' ? $cur : null];
     }
     if (count($pairs) > 100) json_fail('Enter at most 100 language pairs.', 422);
     return array_values($pairs);
@@ -76,8 +102,9 @@ function language_pairs_field(array $in): ?array
 function save_language_pairs(int $clientId, array $pairs): void
 {
     q('DELETE FROM client_language_pairs WHERE client_id = ?', [$clientId]);
-    foreach ($pairs as [$from, $to]) {
-        q('INSERT INTO client_language_pairs (client_id, source_lang, target_lang) VALUES (?, ?, ?)', [$clientId, $from, $to]);
+    foreach ($pairs as $p) {
+        q('INSERT INTO client_language_pairs (client_id, source_lang, target_lang, service, unit, rate, currency)
+           VALUES (?, ?, ?, ?, ?, ?, ?)', [$clientId, ...$p]);
     }
 }
 
@@ -99,19 +126,24 @@ function clients_list(): void
     $where = [];
     $args = [];
     if (!sees_all()) { $where[] = 'c.owner_id = ?'; $args[] = $u['id']; }
+    $kind = (string) ($_GET['kind'] ?? '');
+    if ($kind === 'leads') $where[] = 'c.lead_status <> "converted"';
+    if ($kind === 'clients') $where[] = 'c.lead_status = "converted"';
     $search = trim((string) ($_GET['q'] ?? ''));
     if ($search !== '') {
         $where[] = '(c.name LIKE ? OR c.company LIKE ? OR c.email LIKE ? OR c.websites LIKE ?
-                     OR EXISTS (SELECT 1 FROM client_language_pairs lp WHERE lp.client_id = c.id AND (lp.source_lang LIKE ? OR lp.target_lang LIKE ?)))';
+                     OR EXISTS (SELECT 1 FROM client_language_pairs lp WHERE lp.client_id = c.id AND (lp.source_lang LIKE ? OR lp.target_lang LIKE ? OR lp.service LIKE ?)))';
         $like = '%' . addcslashes($search, '%_\\') . '%';
-        array_push($args, $like, $like, $like, $like, $like, $like);
+        array_push($args, $like, $like, $like, $like, $like, $like, $like);
     }
-    $sql = 'SELECT c.id, c.name, c.company, c.client_type, c.websites, c.email, c.phone, c.country, c.owner_id, c.created_at,
+    $sql = 'SELECT c.id, c.name, c.company, c.client_type, c.lead_status, c.converted_at, c.lead_source_id, c.company_type_id,
+                   c.industry_id, c.company_class_id, c.region, c.created_by, cb.name AS created_by_name, c.websites, c.email, c.phone, c.country, c.owner_id, c.created_at,
                    u.name AS owner_name, lp.pairs AS language_pairs,
                    COALESCE(p.total, 0) AS total_value, COALESCE(p.cnt, 0) AS projects, p.last_date AS last_project,
                    COALESCE(d.open_cnt, 0) AS open_deals, COALESCE(d.open_value, 0) AS open_value
               FROM clients c
               LEFT JOIN users u ON u.id = c.owner_id
+              LEFT JOIN users cb ON cb.id = c.created_by
               LEFT JOIN (SELECT pr.client_id, SUM(ROUND(COALESCE(s.total, 0) * pr.exchange_rate, 2)) total, COUNT(*) cnt,
                                 MAX(COALESCE(pr.start_date, DATE(pr.created_at))) last_date
                            FROM projects pr
@@ -119,13 +151,20 @@ function clients_list(): void
                           WHERE pr.status <> "cancelled" GROUP BY pr.client_id) p ON p.client_id = c.id
               LEFT JOIN (SELECT client_id, COUNT(*) open_cnt, SUM(value) open_value
                            FROM deals WHERE stage NOT IN ("won","lost") GROUP BY client_id) d ON d.client_id = c.id
-              LEFT JOIN (SELECT client_id, GROUP_CONCAT(CONCAT(source_lang, CHAR(9), target_lang)
+              LEFT JOIN (SELECT client_id, GROUP_CONCAT(DISTINCT CONCAT(source_lang, CHAR(9), target_lang)
                                   ORDER BY source_lang, target_lang SEPARATOR "\n") pairs
                            FROM client_language_pairs GROUP BY client_id) lp ON lp.client_id = c.id'
          . ($where ? ' WHERE ' . implode(' AND ', $where) : '')
          . ' ORDER BY c.name LIMIT 2000';
     $rows = q($sql, $args)->fetchAll();
-    foreach ($rows as &$r) $r['language_pairs'] = pairs_from_concat($r['language_pairs']);
+    $services = [];
+    foreach (q('SELECT DISTINCT client_id, service FROM client_language_pairs WHERE service <> "" ORDER BY service')->fetchAll() as $sv) {
+        $services[(int) $sv['client_id']][] = $sv['service'];
+    }
+    foreach ($rows as &$r) {
+        $r['language_pairs'] = pairs_from_concat($r['language_pairs']);
+        $r['services'] = $services[(int) $r['id']] ?? [];
+    }
     json_out($rows);
 }
 
@@ -144,8 +183,15 @@ function clients_get(int $id): void
     require_login();
     $c = visible_client($id);
     $c['owner_name'] = $c['owner_id'] ? q('SELECT name FROM users WHERE id = ?', [$c['owner_id']])->fetchColumn() : null;
-    $c['language_pairs'] = q('SELECT source_lang AS source, target_lang AS target FROM client_language_pairs
-                               WHERE client_id = ? ORDER BY source_lang, target_lang', [$id])->fetchAll();
+    $c['language_pairs'] = q('SELECT source_lang AS source, target_lang AS target, service, unit, rate, currency FROM client_language_pairs
+                               WHERE client_id = ? ORDER BY source_lang, target_lang, service', [$id])->fetchAll();
+    $c['created_by_name'] = $c['created_by'] ? q('SELECT name FROM users WHERE id = ?', [$c['created_by']])->fetchColumn() : null;
+    $c['contacts'] = q('SELECT * FROM client_contacts WHERE client_id = ? ORDER BY is_primary DESC, name', [$id])->fetchAll();
+    $c['client_notes'] = q('SELECT n.*, u.name AS author_name FROM client_notes n LEFT JOIN users u ON u.id = n.author_id
+                             WHERE n.client_id = ? ORDER BY n.created_at DESC, n.id DESC', [$id])->fetchAll();
+    $me = current_user()['id'];
+    foreach ($c['client_notes'] as &$n) $n['can_delete'] = is_admin() || (int) $n['author_id'] === $me;
+    unset($n);
     $c['deals'] = q('SELECT * FROM deals WHERE client_id = ? ORDER BY FIELD(stage,"lead","contacted","quote_sent","negotiation","won","lost"), updated_at DESC', [$id])->fetchAll();
     $c['projects'] = array_map('project_row',
         q(project_select() . ' WHERE p.client_id = ? ORDER BY p.project_no DESC', [$id])->fetchAll());
@@ -160,6 +206,8 @@ function clients_create(): void
     $in = body();
     $f = client_fields($in, false);
     $f['owner_id'] = owner_from_input($in, null);
+    $f['created_by'] = current_user()['id'];
+    if ($f['lead_status'] === 'converted') $f['converted_at'] = date('Y-m-d H:i:s');
     $pairs = language_pairs_field($in) ?? [];
     db()->beginTransaction();
     $cols = implode(', ', array_keys($f));
@@ -179,6 +227,9 @@ function clients_update(int $id): void
     $f  = client_fields($in, true);
     if (is_admin() && array_key_exists('owner_id', $in)) $f['owner_id'] = owner_from_input($in, $c['owner_id'] ? (int) $c['owner_id'] : null);
     $pairs = language_pairs_field($in);
+    if (isset($f['lead_status']) && $f['lead_status'] !== $c['lead_status']) {
+        $f['converted_at'] = $f['lead_status'] === 'converted' ? date('Y-m-d H:i:s') : null;
+    }
     db()->beginTransaction();
     if ($f) {
         $sets = implode(', ', array_map(fn($k) => "$k = ?", array_keys($f)));
