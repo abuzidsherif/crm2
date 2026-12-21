@@ -5,6 +5,7 @@ import { Confirm, Loading, useLoad } from '../ui.jsx';
 import { VendorForm } from '../forms.jsx';
 import { InvoicesSection } from './Invoices.jsx';
 import { useSession } from '../session.js';
+import { Timeline } from './Activities.jsx';
 
 function Detail({ label, value }) {
   return <><dt>{label}</dt><dd>{value || <span className="muted">—</span>}</dd></>;
@@ -116,6 +117,8 @@ export default function VendorDetail({ id }) {
           </div>
         )}
       </section>
+
+      <Timeline type="vendor" id={v.id} />
 
       {user.role === 'admin' && <InvoicesSection kind="vendor" partyId={v.id} canCreate />}
 

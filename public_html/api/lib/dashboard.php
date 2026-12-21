@@ -49,6 +49,12 @@ function dashboard(): void
                      AND d.valid_until <= (CURDATE() + INTERVAL 14 DAY) $scope
                    ORDER BY d.valid_until LIMIT 8")->fetchAll();
 
+    // Why quotes were rejected in the last 12 months.
+    $lostReasons = q("SELECT COALESCE(d.lost_reason, 'No reason given') reason, COUNT(*) cnt, COALESCE(SUM($val),0) total
+                        FROM quotes d JOIN clients c ON c.id = d.client_id
+                       WHERE d.status = 'rejected' AND d.closed_at >= (NOW() - INTERVAL 12 MONTH) $scope
+                       GROUP BY reason ORDER BY cnt DESC, total DESC LIMIT 6")->fetchAll();
+
     $reps = [];
     if (is_admin()) {
         $reps = q("SELECT u.id, u.name,
@@ -68,5 +74,6 @@ function dashboard(): void
         'top'      => $top,
         'dueSoon'  => $dueSoon,
         'reps'     => $reps,
+        'lostReasons' => $lostReasons,
     ]);
 }

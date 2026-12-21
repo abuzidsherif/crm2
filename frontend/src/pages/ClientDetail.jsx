@@ -6,6 +6,7 @@ import { QuotesSection } from './Quotes.jsx';
 import { useSession } from '../session.js';
 import { ClientForm, ContactForm, ProjectForm, useLookups } from '../forms.jsx';
 import { ProjectTable } from './Projects.jsx';
+import { Timeline } from './Activities.jsx';
 import { InvoicesSection } from './Invoices.jsx';
 
 export default function ClientDetail({ id }) {
@@ -154,6 +155,8 @@ export default function ClientDetail({ id }) {
           </div>
         )}
       </section>
+
+      <Timeline type="client" id={c.id} />
 
       <Notes c={c} reload={reload} />
 

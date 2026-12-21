@@ -3,6 +3,8 @@ import { api } from '../api.js';
 import { QUOTE_STATUSES, OPEN_QUOTE_STATUSES, quoteStatusLabel, money, date, today, daysFromToday, mainCurrency, LANGUAGES, SERVICES, PRICE_UNITS } from '../format.js';
 import { Confirm, Field, FormModal, Loading, Modal, useLoad, useToast } from '../ui.jsx';
 import { useSession } from '../session.js';
+import { ExportButton } from '../csv.jsx';
+import { LostReasonForm, Timeline } from './Activities.jsx';
 
 const num = (v) => Number(String(v ?? '').replace(/[,\s]/g, '')) || 0;
 const trimNum = (v) => (v === null || v === undefined || v === '' ? '' : String(v).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''));
@@ -28,6 +30,7 @@ export default function Quotes() {
   const [adding, setAdding] = useState(false);
   const [dragId, setDragId] = useState(null);
   const [over, setOver] = useState(null);
+  const [rejecting, setRejecting] = useState(null);
   const toast = useToast();
 
   const list = local && data && local.src === data ? local.rows : data;
@@ -42,6 +45,7 @@ export default function Quotes() {
 
   async function move(q, to) {
     if (q.status === to || !q.can_edit) return;
+    if (to === 'rejected') { setRejecting(q); return; }   // ask why first
     const before = list;
     setLocal({ src: data, rows: list.map((x) => (x.id === q.id ? { ...x, status: to, expired: false } : x)) });
     try {
@@ -79,6 +83,12 @@ export default function Quotes() {
               {users.filter((u) => u.active === undefined || +u.active).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
           )}
+          <ExportButton name="quotes" rows={shown} columns={[
+            ['Quote', (q) => q.quote_no], ['Title', (q) => q.title], ['Client', (q) => q.client_name], ['Lead', (q) => (q.lead_status !== 'converted' ? 'Yes' : '')],
+            ['Contact', (q) => q.contact_name], ['Salesperson', (q) => q.owner_name], ['Status', (q) => (q.expired ? 'Expired' : quoteStatusLabel(q.status))],
+            ['Date', (q) => q.issue_date], ['Valid until', (q) => q.valid_until], ['Currency', (q) => q.currency], ['Subtotal', (q) => q.subtotal],
+            ['Tax', (q) => q.tax_amount], ['Total', (q) => q.total], ['Value in main currency', (q) => q.value_base],
+            ['Rejection reason', (q) => q.lost_reason], ['Rejection note', (q) => q.lost_note], ['Project', (q) => q.project_no]]} />
           <button className="btn" onClick={() => setAdding(true)}>New quote</button>
         </div>
       </header>
@@ -137,6 +147,7 @@ export default function Quotes() {
         </div>
       )}
       {adding && <QuoteForm onClose={() => setAdding(false)} onSaved={(id) => { location.hash = '#/quotes/' + id; }} />}
+      {rejecting && <LostReasonForm quote={rejecting} onClose={() => setRejecting(null)} onSaved={() => { toast(rejecting.quote_no + ' marked rejected.'); reload(); }} />}
     </>
   );
 }
@@ -155,7 +166,7 @@ export function QuoteTable({ rows, showClient, showOwner }) {
                 {showOwner && <small className="block muted">{q.owner_name || 'Unassigned'}</small>}</td>}
               <td data-l="Date">{date(q.issue_date)}</td>
               <td data-l="Valid until" className={q.expired ? 'danger-text' : ''}>{q.valid_until ? date(q.valid_until) : <span className="muted">—</span>}</td>
-              <td data-l="Status"><QuoteBadge q={q} /></td>
+              <td data-l="Status"><QuoteBadge q={q} />{q.status === 'rejected' && q.lost_reason && <small className="block muted">{q.lost_reason}</small>}</td>
               <td data-l="Value" className="num"><b>{money(q.subtotal, false, q.currency)}</b>{Number(q.tax_amount) > 0 && <small className="block muted">+ tax</small>}</td>
             </tr>
           ))}
@@ -306,6 +317,7 @@ export function QuoteDetail({ id }) {
   const co = q.company;
   const closed = q.status === 'accepted' || q.status === 'rejected';
   const setStatus = async (status) => {
+    if (status === 'rejected') { setModal('reject'); return; }
     try {
       const r = await api('quotes/' + q.id, { method: 'PATCH', body: { status } });
       toast(r.created_project ? 'Accepted. The project was created.' : 'Status changed to ' + quoteStatusLabel(status) + '.');
@@ -344,7 +356,11 @@ export function QuoteDetail({ id }) {
       </header>
 
       {q.project_id && <p className="card note-ok no-print">Accepted{q.closed_at ? ' on ' + date(q.closed_at) : ''}. Project <a href={'#/projects/' + q.project_id}>#{q.project_no}</a> was created from this quote.</p>}
-      {q.status === 'rejected' && <p className="card note-off no-print">Rejected{q.closed_at ? ' on ' + date(q.closed_at) : ''}.</p>}
+      {q.status === 'rejected' && (
+        <p className="card note-off no-print">Rejected{q.closed_at ? ' on ' + date(q.closed_at) : ''}{q.lost_reason ? ': ' + q.lost_reason : '.'}
+          {q.lost_note && <span className="block muted">{q.lost_note}</span>}
+          {q.can_edit && <button className="link" onClick={() => setModal('reject')}>{q.lost_reason ? 'Change reason' : 'Add a reason'}</button>}</p>
+      )}
       {q.expired && <p className="card note-warn no-print">This quote passed its valid-until date. Extend the date (Edit), or make a copy with today's date.</p>}
       {q.notes && <section className="card no-print"><h2>Internal notes</h2><p className="pre">{q.notes}</p></section>}
 
@@ -395,7 +411,10 @@ export function QuoteDetail({ id }) {
         {co.invoice_footer && <p className="pre paper-foot">{co.invoice_footer}</p>}
       </article>
 
+      <div className="no-print"><Timeline type="quote" id={q.id} canAdd={q.can_edit} /></div>
+
       {modal === 'edit' && <QuoteForm quote={q} onClose={() => setModal(null)} onSaved={reload} />}
+      {modal === 'reject' && <LostReasonForm quote={q} onClose={() => setModal(null)} onSaved={() => { toast(q.status === 'rejected' ? 'Reason saved.' : 'Marked rejected.'); reload(); }} />}
       {modal === 'accept' && <Confirm title={`Accept ${q.quote_no}?`} action="Accept and create project"
         text={`A new project is created for ${q.client_name} with this quote's ${q.lines.length} line${q.lines.length === 1 ? '' : 's'}${q.lead_status !== 'converted' ? ', and the lead becomes a client' : ''}.`}
         onClose={() => setModal(null)} onConfirm={async () => {

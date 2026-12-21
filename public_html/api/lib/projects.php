@@ -243,6 +243,7 @@ function projects_create(): void
     q("INSERT INTO projects ($cols) VALUES ($marks)", array_values($f));
     $id = (int) db()->lastInsertId();
     save_project_services($id, $services);
+    log_event('Project #' . $f['project_no'] . ' created', ['client_id' => $clientId, 'project_id' => $id]);
     db()->commit();
     json_out(['id' => $id, 'project_no' => $f['project_no']], 201);
 }
@@ -291,5 +292,7 @@ function project_from_quote(int $quoteId): int
     $pid = (int) db()->lastInsertId();
     q('INSERT INTO project_services (project_id, position, source_lang, target_lang, service, price_unit, rate, volume, cost)
        SELECT ?, position, source_lang, target_lang, service, unit, rate, volume, amount FROM quote_lines WHERE quote_id = ?', [$pid, $quoteId]);
+    $no = q('SELECT project_no FROM projects WHERE id = ?', [$pid])->fetchColumn();
+    log_event("Project #$no created from quote {$qt['quote_no']}", ['client_id' => $qt['client_id'], 'project_id' => $pid, 'quote_id' => $quoteId]);
     return $pid;
 }

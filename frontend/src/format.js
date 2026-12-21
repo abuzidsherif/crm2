@@ -127,6 +127,7 @@ export const LOOKUP_KINDS = [
   { id: 'company_type', field: 'company_type_id', label: 'Company types', one: 'Company type' },
   { id: 'industry', field: 'industry_id', label: 'Industries', one: 'Industry' },
   { id: 'company_class', field: 'company_class_id', label: 'Company classes', one: 'Class' },
+  { id: 'lost_reason', field: null, label: 'Quote rejection reasons', one: 'Reason' },
 ];
 /** Name of a lookup entry from GET lookups data. */
 export const lookupName = (lookups, kind, id) => (lookups?.[kind] || []).find((l) => l.id === Number(id))?.name ?? '';

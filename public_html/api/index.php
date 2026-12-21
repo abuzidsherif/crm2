@@ -29,6 +29,7 @@ require __DIR__ . '/lib/tasks.php';
 require __DIR__ . '/lib/tm.php';
 require __DIR__ . '/lib/vendors.php';
 require __DIR__ . '/lib/invoices.php';
+require __DIR__ . '/lib/activities.php';
 require __DIR__ . '/lib/dashboard.php';
 
 db(); // connects and applies any new database migrations first
@@ -121,6 +122,12 @@ $routes = [
     'DELETE tasks/:id'    => fn() => tasks_delete($id),
 
     'GET dashboard'       => fn() => dashboard(),
+    'GET activities'      => fn() => activities_list(),
+    'POST activities'     => fn() => activities_create(),
+    'PATCH activities/:id'  => fn() => activities_update($id),
+    'DELETE activities/:id' => fn() => activities_delete($id),
+    'GET search'          => fn() => search(),
+    'GET clients/duplicates' => fn() => clients_duplicates(),
 ];
 
 $key = $method . ' ' . $res

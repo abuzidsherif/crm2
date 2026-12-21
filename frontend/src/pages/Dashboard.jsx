@@ -4,6 +4,7 @@ import { Confirm, Loading, useLoad, StageBadge } from '../ui.jsx';
 import { api } from '../api.js';
 import { useSession } from '../session.js';
 import { QuoteForm } from './Quotes.jsx';
+import { MyFollowUps } from './Activities.jsx';
 
 export default function Dashboard() {
   const { user, sampleData, refresh } = useSession();
@@ -64,6 +65,27 @@ export default function Dashboard() {
         <div className="kpi"><span>Acceptance rate, last 90 days</span><b>{d.winRate === null ? '—' : d.winRate + '%'}</b><small>accepted vs. rejected quotes</small></div>
         <div className="kpi"><span>Projects, last 12 months</span><b>{money(yearTotal, true)}</b><small>total project value</small></div>
       </section>
+
+      <div className="cols">
+        <MyFollowUps />
+        <section className="card">
+          <h2>Why quotes were rejected, last 12 months</h2>
+          {(d.lostReasons || []).length === 0 ? <p className="muted">No rejected quotes. When you mark a quote rejected, the CRM asks why and counts the reasons here.</p> : (() => {
+            const max = Math.max(...d.lostReasons.map((r) => +r.cnt));
+            return (
+              <div className="bars">
+                {d.lostReasons.map((r) => (
+                  <div className="bar-row" key={r.reason}>
+                    <span className="bar-label">{r.reason}<small>{money(r.total, true)} in quotes</small></span>
+                    <span className="bar-track"><span className="bar-fill st-rejected" style={{ width: (r.cnt / max) * 100 + '%' }} /></span>
+                    <span className="bar-val">{r.cnt}</span>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
+        </section>
+      </div>
 
       <div className="cols">
         <section className="card">

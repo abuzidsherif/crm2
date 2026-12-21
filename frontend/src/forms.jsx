@@ -43,6 +43,39 @@ const CLIENT_KEYS = ['name', 'company', 'client_type', 'lead_status', 'lead_sour
   'company_size', 'region', 'country', 'email', 'phone', 'websites', 'linkedin', 'facebook', 'twitter', 'address', 'billing_address',
   'currency', 'notes'];
 
+/** Warns while typing when a client or lead with the same name, email or website is already in the CRM. */
+function DuplicateWarning({ v, exceptId }) {
+  const [hits, setHits] = useState([]);
+  const site = (v.websites || '').split(/\s+/).find(Boolean) || '';
+  const key = [v.name, v.company, v.email, site].map((x) => (x || '').trim()).join('|');
+  useEffect(() => {
+    const [name, company, email] = key.split('|');
+    if (name.length < 3 && company.length < 3 && !email.includes('@') && !site.includes('.')) { setHits([]); return; }
+    let live = true;
+    const t = setTimeout(() => {
+      const qs = new URLSearchParams({ name, company, email, website: site, ...(exceptId ? { except: exceptId } : {}) });
+      api('clients/duplicates?' + qs).then((r) => { if (live) setHits(r); }).catch(() => {});
+    }, 400);
+    return () => { live = false; clearTimeout(t); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, exceptId]);
+  if (!hits.length) return null;
+  return (
+    <div className="dup-warn full" role="status">
+      <b>Possible duplicate{hits.length > 1 ? 's' : ''}</b>
+      <ul>
+        {hits.map((h, i) => (
+          <li key={i}>
+            {h.id ? <a href={'#/clients/' + h.id} target="_blank" rel="noreferrer">{h.name}</a> : <b>{h.name}</b>}
+            {' '}<span className="muted">({h.lead ? 'lead' : 'client'}{h.owner_name ? ', ' + h.owner_name : ''}) · {h.reasons.join(', ')}</span>
+          </li>
+        ))}
+      </ul>
+      <small className="muted">Check before saving, so the same company isn't added twice. You can still save if it's a different company.</small>
+    </div>
+  );
+}
+
 export function ClientForm({ client, lead = false, onSaved, onClose }) {
   const { user } = useSession();
   const isAdmin = user.role === 'admin';
@@ -83,6 +116,7 @@ export function ClientForm({ client, lead = false, onSaved, onClose }) {
         <h3 className="form-section full">Company</h3>
         <Field label="Company / client name"><input value={v.name} onChange={set('name')} required maxLength={160} /></Field>
         <Field label="Legal or parent company" hint="(optional)"><input value={v.company} onChange={set('company')} maxLength={160} /></Field>
+        <DuplicateWarning v={v} exceptId={client?.id} />
         <Field label="Status">
           <select value={v.lead_status} onChange={set('lead_status')}>
             {LEAD_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.id === 'converted' ? 'Client (converted)' : 'Lead: ' + s.label}</option>)}

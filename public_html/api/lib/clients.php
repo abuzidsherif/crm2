@@ -216,6 +216,7 @@ function clients_create(): void
     q("INSERT INTO clients ($cols) VALUES ($marks)", array_values($f));
     $id = (int) db()->lastInsertId();
     save_language_pairs($id, $pairs);
+    log_event('Added to the CRM', ['client_id' => $id]);
     db()->commit();
     json_out(['id' => $id], 201);
 }

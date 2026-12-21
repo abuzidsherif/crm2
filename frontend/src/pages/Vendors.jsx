@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { date, stars, VENDOR_STATUSES, VENDOR_TYPES, vendorStatusLabel, vendorTypeLabel, LANGUAGES } from '../format.js';
 import { Loading, useLoad } from '../ui.jsx';
 import { VendorForm } from '../forms.jsx';
+import { ExportButton } from '../csv.jsx';
 
 export default function Vendors() {
   const { data, error, reload } = useLoad('vendors');
@@ -48,6 +49,11 @@ export default function Vendors() {
             <option value="">All types</option>
             {VENDOR_TYPES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
+          <ExportButton name="vendors" rows={rows} columns={[
+            ['Name', (v) => v.name], ['Company', (v) => v.company], ['Type', (v) => vendorTypeLabel(v.vendor_type)], ['Status', (v) => vendorStatusLabel(v.status)],
+            ['Email', (v) => v.email], ['Mobile', (v) => v.mobile_phone], ['Country', (v) => v.country], ['Native language', (v) => v.native_language],
+            ['Rates', (v) => (v.rates || []).map((r) => `${r.source} → ${r.target} ${r.service} ${Number(r.rate)} ${r.currency || v.currency || ''}/${r.unit}`).join('; ')],
+            ['Tasks', (v) => v.task_count], ['Open tasks', (v) => v.open_tasks], ['Average rating', (v) => (v.avg_rating ? Number(v.avg_rating).toFixed(1) : '')], ['Last task', (v) => v.last_task]]} />
           <button className="btn" onClick={() => setAdding(true)}>New vendor</button>
         </div>
       </header>

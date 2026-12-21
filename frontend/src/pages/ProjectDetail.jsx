@@ -6,6 +6,7 @@ import { ProjectForm, TaskForm } from '../forms.jsx';
 import { ProjectStatus } from './Projects.jsx';
 import { TmTab, NotesTab } from './ProjectExtras.jsx';
 import { useSession } from '../session.js';
+import { Timeline } from './Activities.jsx';
 
 const TABS = [
   { id: 'general', label: 'General information' },
@@ -14,6 +15,7 @@ const TABS = [
   { id: 'tasks', label: 'Tasks' },
   { id: 'instructions', label: 'Instructions' },
   { id: 'notes', label: 'Notes' },
+  { id: 'activity', label: 'Activity' },
 ];
 
 function Info({ label, children }) {
@@ -156,6 +158,7 @@ export default function ProjectDetail({ id }) {
 
         {tab === 'tm' && <TmTab p={p} reload={reload} />}
         {tab === 'notes' && <NotesTab p={p} reload={reload} />}
+        {tab === 'activity' && <Timeline type="project" id={p.id} bare />}
         {tab === 'instructions' && (
           p.instructions ? <div className="instructions">{p.instructions}</div> : <p className="muted">No instructions yet.</p>
         )}

@@ -3,6 +3,7 @@ import { PROJECT_STATUSES, projectStatusLabel, money, date, mainCurrency } from 
 import { Loading, useLoad } from '../ui.jsx';
 import { useSession } from '../session.js';
 import { ProjectForm } from '../forms.jsx';
+import { ExportButton } from '../csv.jsx';
 
 export function ProjectStatus({ p }) {
   return p.overdue
@@ -86,6 +87,12 @@ export default function Projects() {
             <option value="all">All projects</option>
             {PROJECT_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
           </select>
+          <ExportButton name="projects" rows={rows} columns={[
+            ['Project #', (p) => p.project_no], ['Title', (p) => p.title], ['Client', (p) => p.client_name], ['Contact', (p) => p.contact_name || p.client_contact],
+            ['PO', (p) => p.purchase_order], ['Status', (p) => (p.overdue ? 'Overdue' : projectStatusLabel(p.status))], ['Manager', (p) => p.manager_name],
+            ['Language pairs', (p) => p.pairs], ['Start', (p) => p.start_date], ['Due', (p) => [p.due_date, p.due_time && p.due_time.slice(0, 5)].filter(Boolean).join(' ')],
+            ['Currency', (p) => p.currency], ['Total', (p) => p.total], ['Total in main currency', (p) => p.total_base],
+            ['Tasks done', (p) => `${p.tasks_done}/${p.task_count}`], ['Invoice', (p) => p.invoice_no]]} />
           <button className="btn" onClick={() => setAdding(true)}>New project</button>
         </div>
       </header>

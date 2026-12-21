@@ -278,6 +278,7 @@ function invoices_create(): void
     q('INSERT INTO invoices (' . implode(', ', array_keys($f)) . ') VALUES (' . implode(', ', array_fill(0, count($f), '?')) . ')', array_values($f));
     $id = (int) db()->lastInsertId();
     save_invoice_lines($id, $kind, $f['invoice_no'], $lines, (float) $f['tax_rate']);
+    log_event(($kind === 'client' ? 'Invoice ' : 'Vendor invoice ') . $f['invoice_no'] . ' created', $inv + ['invoice_id' => $id]);
     db()->commit();
     json_out(['id' => $id, 'invoice_no' => $f['invoice_no']], 201);
 }
@@ -304,6 +305,12 @@ function invoices_update(int $id): void
         }
         q('UPDATE invoices SET ' . implode(', ', array_map(fn($k) => "$k = ?", array_keys($set))) . ' WHERE id = ?', [...array_values($set), $id]);
         invoice_relink($id);
+        if ($st !== $i['status']) {
+            $what = ['paid' => 'paid', 'cancelled' => 'cancelled', 'open' => $i['status'] === 'paid' ? 'marked unpaid' : 'reopened'][$st] ?? $st;
+            $how = $st === 'paid' ? trim(($set['payment_method'] ?? '') . ' ' . ($set['paid_date'] ? 'on ' . $set['paid_date'] : '')) : '';
+            log_event(($i['kind'] === 'client' ? 'Invoice ' : 'Vendor invoice ') . "{$i['invoice_no']} $what",
+                      ['client_id' => $i['client_id'], 'vendor_id' => $i['vendor_id'], 'invoice_id' => $id], $how ?: null);
+        }
     }
     if (array_key_exists('lines', $in)) {
         if ($i['status'] !== 'open' && ($in['status'] ?? $i['status']) !== 'open') json_fail('Reopen the invoice before changing it.', 422);

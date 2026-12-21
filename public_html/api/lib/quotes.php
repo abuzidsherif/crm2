@@ -135,14 +135,22 @@ function quote_lines_input(array $in): array
 }
 
 /** Status change bookkeeping. Returns the project id when accepting created a new project. */
-function quote_set_status(array $q, string $status): ?int
+const QUOTE_EVENT = ['draft' => 'moved back to Draft', 'sent' => 'sent', 'negotiation' => 'in negotiation', 'accepted' => 'accepted', 'rejected' => 'rejected'];
+
+function quote_set_status(array $q, string $status, array $in = []): ?int
 {
-    $f = ['status' => $status];
+    $f = ['status' => $status, 'lost_reason' => null, 'lost_note' => null];
+    if ($status === 'rejected') {
+        $f['lost_reason'] = str_field($in, 'lost_reason', 'Reason', false, 100);
+        $f['lost_note'] = str_field($in, 'lost_note', 'Note', false, 500);
+    }
     $closed = in_array($status, ['accepted', 'rejected'], true);
     if ($closed && $status !== $q['status']) $f['closed_at'] = date('Y-m-d H:i:s');
     if (!$closed) $f['closed_at'] = null;
     if ($status !== 'draft' && !$q['sent_at']) $f['sent_at'] = date('Y-m-d H:i:s');
     q('UPDATE quotes SET ' . implode(', ', array_map(fn($k) => "$k = ?", array_keys($f))) . ' WHERE id = ?', [...array_values($f), $q['id']]);
+    $why = $status === 'rejected' ? trim(($f['lost_reason'] ?? '') . ($f['lost_note'] ? ' — ' . $f['lost_note'] : '')) : '';
+    log_event("Quote {$q['quote_no']} " . QUOTE_EVENT[$status], ['client_id' => $q['client_id'], 'quote_id' => $q['id']], $why ?: null);
     if ($status === 'accepted' && $q['status'] !== 'accepted') {
         $had = q('SELECT 1 FROM projects WHERE quote_id = ?', [$q['id']])->fetch();
         $pid = project_from_quote((int) $q['id']);
@@ -166,7 +174,8 @@ function quotes_create(): void
     q('INSERT INTO quotes (' . implode(', ', array_keys($f)) . ') VALUES (' . implode(', ', array_fill(0, count($f), '?')) . ')', array_values($f));
     $id = (int) db()->lastInsertId();
     save_quote_lines($id, $lines, (float) $f['tax_rate']);
-    $pid = $status !== 'draft' ? quote_set_status(q('SELECT * FROM quotes WHERE id = ?', [$id])->fetch(), $status) : null;
+    log_event("Quote {$f['quote_no']} created", ['client_id' => $clientId, 'quote_id' => $id]);
+    $pid = $status !== 'draft' ? quote_set_status(q('SELECT * FROM quotes WHERE id = ?', [$id])->fetch(), $status, $in) : null;
     db()->commit();
     json_out(['id' => $id, 'quote_no' => $f['quote_no'], 'project_id' => $pid, 'created_project' => $pid !== null], 201);
 }
@@ -189,7 +198,11 @@ function quotes_update(int $id): void
     $pid = null;
     if (array_key_exists('status', $in)) {
         $status = enum_field($in, 'status', QUOTE_STATUSES, 'Status', 'draft');
-        if ($status !== $q['status']) $pid = quote_set_status($q, $status);
+        if ($status !== $q['status']) $pid = quote_set_status($q, $status, $in);
+        elseif ($status === 'rejected' && (array_key_exists('lost_reason', $in) || array_key_exists('lost_note', $in))) {
+            q('UPDATE quotes SET lost_reason = ?, lost_note = ? WHERE id = ?',
+              [str_field($in, 'lost_reason', 'Reason', false, 100), str_field($in, 'lost_note', 'Note', false, 500), $id]);
+        }
     }
     db()->commit();
     $project = q('SELECT id FROM projects WHERE quote_id = ?', [$id])->fetchColumn();
@@ -211,6 +224,7 @@ function quotes_copy(int $id): void
     q('INSERT INTO quote_lines (quote_id, position, source_lang, target_lang, service, unit, rate, volume, amount)
        SELECT ?, position, source_lang, target_lang, service, unit, rate, volume, amount FROM quote_lines WHERE quote_id = ?', [$new, $id]);
     q('UPDATE quotes SET subtotal = ?, tax_amount = ?, total = ? WHERE id = ?', [$q['subtotal'], $q['tax_amount'], $q['total'], $new]);
+    log_event("Quote $no created as a copy of {$q['quote_no']}", ['client_id' => $q['client_id'], 'quote_id' => $new]);
     db()->commit();
     json_out(['id' => $new, 'quote_no' => $no], 201);
 }
