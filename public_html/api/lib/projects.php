@@ -215,6 +215,7 @@ function projects_get(int $id): void
     $p['main_currency'] = cfg('currency', 'USD');
     $p['tasks'] = project_tasks($id, $p['time_zone']);
     $p['tm_analyses'] = project_tm_list($id);
+    $p['vendor_cost'] = q('SELECT COALESCE(SUM(vendor_cost), 0) FROM project_tasks WHERE project_id = ? AND status <> "cancelled"', [$id])->fetchColumn();
     $p['notes'] = project_notes_list($id);
     $p['client_contacts'] = $p['can_edit']
         ? q('SELECT id, name, job_title FROM client_contacts WHERE client_id = ? ORDER BY is_primary DESC, name', [$p['client_id']])->fetchAll()

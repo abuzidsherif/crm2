@@ -130,3 +130,11 @@ export const LOOKUP_KINDS = [
 ];
 /** Name of a lookup entry from GET lookups data. */
 export const lookupName = (lookups, kind, id) => (lookups?.[kind] || []).find((l) => l.id === Number(id))?.name ?? '';
+
+/* ---------- Vendors ---------- */
+export const VENDOR_TYPES = [{ id: 'freelancer', label: 'Freelancer' }, { id: 'company', label: 'Company' }];
+export const VENDOR_STATUSES = [{ id: 'approved', label: 'Approved' }, { id: 'testing', label: 'Testing' }, { id: 'inactive', label: 'Inactive' }];
+export const vendorStatusLabel = (id) => VENDOR_STATUSES.find((s) => s.id === id)?.label ?? id;
+export const vendorTypeLabel = (id) => VENDOR_TYPES.find((s) => s.id === id)?.label ?? id;
+export const PAYMENT_METHODS = ['Bank transfer', 'PayPal', 'Wise', 'Payoneer', 'Skrill', 'Other'];
+export const stars = (r) => (r ? '★'.repeat(Math.round(r)) + '☆'.repeat(5 - Math.round(r)) : '');

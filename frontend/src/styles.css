@@ -346,3 +346,16 @@ table.tm-input td:first-child { white-space: nowrap; }
 .band-row input:nth-child(2) { text-align: right; }
 .sample-banner { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; padding: 12px 16px; margin-bottom: 18px;
   border-radius: 12px; background: color-mix(in srgb, #f59e0b 14%, var(--card)); border: 1px solid color-mix(in srgb, #f59e0b 40%, transparent); }
+
+/* ---------- Vendors ---------- */
+.badge.vs-approved { background: color-mix(in srgb, #16a34a 15%, transparent); color: color-mix(in srgb, #16a34a 80%, var(--ink)); }
+.badge.vs-testing { background: color-mix(in srgb, #d97706 15%, transparent); color: color-mix(in srgb, #d97706 80%, var(--ink)); }
+.badge.vs-inactive { color: var(--mute); }
+.stars-read { color: #d97706; letter-spacing: 1px; white-space: nowrap; }
+.stars { display: flex; gap: 4px; }
+.stars button { background: none; border: 1px solid var(--line); border-radius: 10px; width: 44px; height: 44px; font-size: 22px; line-height: 1; color: var(--line); cursor: pointer; }
+.stars button.on { color: #d97706; border-color: color-mix(in srgb, #d97706 45%, var(--line)); }
+.stars button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.tools .lang-filter { width: 120px; }
+tfoot tr.sub td { color: var(--mute); font-weight: 500; }
+.field.totals { align-self: end; margin: 0 0 12px; }

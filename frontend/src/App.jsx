@@ -12,6 +12,8 @@ import ProjectDetail from './pages/ProjectDetail.jsx';
 import Tasks from './pages/Tasks.jsx';
 import Users from './pages/Users.jsx';
 import Lists from './pages/Lists.jsx';
+import Vendors from './pages/Vendors.jsx';
+import VendorDetail from './pages/VendorDetail.jsx';
 import Account from './pages/Account.jsx';
 
 /* Routes live in the URL hash (#/clients/12) so the app works on any host without server rewrites. */
@@ -32,6 +34,7 @@ const NAV = [
   { id: 'clients', label: 'Clients & leads', icon: 'M16 11a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-8 0a3 3 0 1 0-3-3 3 3 0 0 0 3 3zm0 2c-2.7 0-7 1.3-7 4v3h7v-3c0-1.1.4-2.1 1.2-3A11 11 0 0 0 8 13zm8 0c-2.7 0-8 1.3-8 4v3h16v-3c0-2.7-5.3-4-8-4z' },
   { id: 'projects', label: 'Projects', icon: 'M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z' },
   { id: 'tasks', label: 'Tasks', icon: 'M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z' },
+  { id: 'vendors', label: 'Vendors', icon: 'M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-3 0-8 1.5-8 4.5V21h16v-2.5c0-3-5-4.5-8-4.5zm7-6h4v2h-4zm0 4h4v2h-4z' },
   { id: 'lists', label: 'Lists', admin: true, icon: 'M4 6h2v2H4zm4 0h12v2H8zm-4 5h2v2H4zm4 0h12v2H8zm-4 5h2v2H4zm4 0h12v2H8z' },
   { id: 'users', label: 'Team', admin: true, icon: 'M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5zm0 6a3 3 0 1 1-3 3 3 3 0 0 1 3-3zm0 13.2A9 9 0 0 1 6.3 16c.1-1.9 3.8-3 5.7-3s5.6 1.1 5.7 3a9 9 0 0 1-5.7 4.2z' },
 ];
@@ -109,6 +112,8 @@ export default function App() {
   else if (page === 'tasks') body = <Tasks />;
   else if (page === 'users') body = <Users />;
   else if (page === 'lists') body = <Lists />;
+  else if (page === 'vendors' && id) body = <VendorDetail id={Number(id)} key={id} />;
+  else if (page === 'vendors') body = <Vendors />;
   else if (page === 'account') body = <Account />;
   else body = <Dashboard />;
 

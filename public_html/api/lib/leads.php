@@ -201,3 +201,13 @@ function notes_delete(int $id): void
     q('DELETE FROM client_notes WHERE id = ?', [$id]);
     json_out(['ok' => true]);
 }
+
+/** A per-unit rate, kept to 4 decimals (0.065). */
+function rate_field(array $in, string $key, string $label): ?string
+{
+    $v = $in[$key] ?? null;
+    if ($v === null || $v === '') return null;
+    $v = str_replace([',', ' '], '', (string) $v);
+    if (!is_numeric($v) || (float) $v < 0 || (float) $v > 99999999) json_fail("$label must be a positive number.", 422);
+    return number_format((float) $v, 4, '.', '');
+}

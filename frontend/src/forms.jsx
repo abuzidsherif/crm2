@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { STAGES, today, CLIENT_TYPES, LEAD_STATUSES, COMPANY_SIZES, REGIONS, LOOKUP_KINDS, LANGUAGES, PROJECT_STATUSES, SERVICES, PRICE_UNITS, INDUSTRIES, TASK_STATUSES, money, mainCurrency, timeZones, localTimeZone, hhmm } from './format.js';
+import { VENDOR_TYPES, VENDOR_STATUSES, PAYMENT_METHODS, stars, STAGES, today, CLIENT_TYPES, LEAD_STATUSES, COMPANY_SIZES, REGIONS, LOOKUP_KINDS, LANGUAGES, PROJECT_STATUSES, SERVICES, PRICE_UNITS, INDUSTRIES, TASK_STATUSES, money, mainCurrency, timeZones, localTimeZone, hhmm } from './format.js';
 import { Field, FormModal } from './ui.jsx';
 import { useSession } from './session.js';
 
@@ -400,10 +400,21 @@ export function TaskForm({ task, project, onSaved, onClose }) {
   const initial = task
     ? { ...task, source_lang: task.source_lang ?? '', target_lang: task.target_lang ?? '', assignee_user_id: task.assignee_user_id ?? '',
         assignee_name: task.assignee_name ?? '', due_date: task.due_date ?? '', due_time: hhmm(task.due_time), notes: task.notes ?? '',
-        who: task.assignee_name ? 'external' : 'team' }
+        vendor_id: task.vendor_id ?? '', vendor_unit: task.vendor_unit ?? '', vendor_rate: trimNum(task.vendor_rate), vendor_volume: trimNum(task.vendor_volume),
+        rating: task.rating ?? '', who: task.vendor_id ? 'vendor' : task.assignee_name ? 'external' : 'team' }
     : { task_type: 'Translation', source_lang: pairs[0]?.split('\t')[0] ?? '', target_lang: pairs[0]?.split('\t')[1] ?? '',
         assignee_user_id: '', assignee_name: '', who: 'team', due_date: project.due_date ?? '', due_time: hhmm(project.due_time),
-        status: 'todo', notes: '' };
+        status: 'todo', notes: '', vendor_id: '', vendor_unit: '', vendor_rate: '', vendor_volume: '', rating: '' };
+  const [vendors, setVendors] = useState(null);
+  useEffect(() => { api('vendors').then(setVendors).catch(() => setVendors([])); }, []);
+  // The project's volume for this task's pair and service, to suggest what the vendor is paid for.
+  const projectLine = (v) => (project.services || []).find((s) => s.source_lang === v.source_lang && s.target_lang === v.target_lang
+    && s.service.toLowerCase() === String(v.task_type).toLowerCase())
+    || (project.services || []).find((s) => s.source_lang === v.source_lang && s.target_lang === v.target_lang);
+  const vendorRate = (vd, v) => {
+    const rs = (vd?.rates || []).filter((r) => r.source === v.source_lang && r.target === v.target_lang);
+    return rs.find((r) => r.service.toLowerCase() === String(v.task_type).toLowerCase()) || rs.find((r) => !r.service) || rs[0];
+  };
   return (
     <FormModal
       wide
@@ -414,7 +425,9 @@ export function TaskForm({ task, project, onSaved, onClose }) {
       onSubmit={async (v) => {
         const body = { task_type: v.task_type, source_lang: v.source_lang, target_lang: v.target_lang, due_date: v.due_date,
           due_time: v.due_time, status: v.status, notes: v.notes,
-          assignee_user_id: v.who === 'team' ? v.assignee_user_id : '', assignee_name: v.who === 'external' ? v.assignee_name : '' };
+          assignee_user_id: v.who === 'team' ? v.assignee_user_id : '', assignee_name: v.who === 'external' ? v.assignee_name : '',
+          vendor_id: v.who === 'vendor' ? v.vendor_id : '', vendor_unit: v.vendor_unit, vendor_rate: v.vendor_rate, vendor_volume: v.vendor_volume,
+          rating: v.rating };
         if (task) await api('tasks/' + task.id, { method: 'PATCH', body });
         else await api('tasks', { method: 'POST', body: { ...body, project_id: project.id } });
         onSaved?.();
@@ -446,10 +459,36 @@ export function TaskForm({ task, project, onSaved, onClose }) {
         <Field label="Assigned to">
           <select value={v.who} onChange={set('who')}>
             <option value="team">A team member</option>
-            <option value="external">An external linguist or vendor</option>
+            <option value="vendor">A vendor from the vendor list</option>
+            <option value="external">Someone else (type a name)</option>
           </select>
         </Field>
-        {v.who === 'team' ? (
+        {v.who === 'vendor' ? (() => {
+          const fits = (vendors || []).filter((vd) => vd.status !== 'inactive' && (!v.source_lang || vd.rates.some((r) => r.source === v.source_lang && r.target === v.target_lang)));
+          const others = (vendors || []).filter((vd) => !fits.includes(vd) && (vd.status !== 'inactive' || String(vd.id) === String(v.vendor_id)));
+          const label = (vd) => {
+            const r = vendorRate(vd, v);
+            return vd.name + (vd.status === 'testing' ? ' (testing)' : '') + (vd.avg_rating ? ' ' + stars(vd.avg_rating) : '')
+              + (r?.rate != null ? ` · ${Number(r.rate)} ${r.currency || vd.currency || ''}${r.unit ? '/' + r.unit : ''}` : '');
+          };
+          return (
+            <Field label="Vendor">
+              <select value={v.vendor_id} required onChange={(e) => {
+                const vd = (vendors || []).find((x) => String(x.id) === e.target.value);
+                const r = vendorRate(vd, v);
+                const line = projectLine(v);
+                setV((o) => ({ ...o, vendor_id: e.target.value,
+                  vendor_rate: o.vendor_rate || (r?.rate != null ? String(Number(r.rate)) : ''),
+                  vendor_unit: o.vendor_unit || r?.unit || line?.price_unit || '',
+                  vendor_volume: o.vendor_volume || (line ? trimNum(line.volume) : '') }));
+              }}>
+                <option value="">{vendors ? 'Choose a vendor' : 'Loading…'}</option>
+                {fits.length > 0 && <optgroup label={v.source_lang ? `Work in ${v.source_lang} → ${v.target_lang}` : 'Vendors'}>{fits.map((vd) => <option key={vd.id} value={vd.id}>{label(vd)}</option>)}</optgroup>}
+                {others.length > 0 && <optgroup label="Other vendors">{others.map((vd) => <option key={vd.id} value={vd.id}>{label(vd)}</option>)}</optgroup>}
+              </select>
+            </Field>
+          );
+        })() : v.who === 'team' ? (
           <Field label="Team member">
             <select value={v.assignee_user_id} onChange={set('assignee_user_id')}>
               <option value="">Not assigned yet</option>
@@ -461,6 +500,95 @@ export function TaskForm({ task, project, onSaved, onClose }) {
         )}
         <Field label="Due date" hint="(optional)"><input type="date" value={v.due_date} onChange={set('due_date')} /></Field>
         <Field label="Due time" hint={`(${(project.time_zone || 'UTC').replace(/_/g, ' ')})`}><input type="time" value={v.due_time} onChange={set('due_time')} /></Field>
+        {v.who === 'vendor' && (<>
+          <h3 className="form-section full">What we pay the vendor <small>({project.currency})</small></h3>
+          <Field label="Price unit"><input list="unit-options-t" value={v.vendor_unit} onChange={set('vendor_unit')} maxLength={30} placeholder="Word" /></Field>
+          <datalist id="unit-options-t">{PRICE_UNITS.map((x) => <option key={x} value={x} />)}</datalist>
+          <Field label="Rate"><input inputMode="decimal" value={v.vendor_rate} onChange={set('vendor_rate')} placeholder="0.06" /></Field>
+          <Field label="Volume"><input inputMode="decimal" value={v.vendor_volume} onChange={set('vendor_volume')} placeholder="0" /></Field>
+          <p className="field totals">Vendor cost: <b>{v.vendor_rate !== '' && v.vendor_volume !== '' ? money(num(v.vendor_rate) * num(v.vendor_volume), false, project.currency) : '—'}</b></p>
+          {v.status === 'done' && (
+            <Field label="Quality rating" full>
+              <div className="stars" role="radiogroup" aria-label="Quality rating">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <button type="button" key={n} role="radio" aria-checked={Number(v.rating) === n} aria-label={n + ' star' + (n > 1 ? 's' : '')}
+                    className={Number(v.rating) >= n ? 'on' : ''} onClick={() => setV((o) => ({ ...o, rating: Number(o.rating) === n ? '' : n }))}>★</button>
+                ))}
+              </div>
+            </Field>
+          )}
+        </>)}
+        <Field label="Notes" hint="(optional)" full><textarea rows={3} value={v.notes} onChange={set('notes')} /></Field>
+      </>)}
+    </FormModal>
+  );
+}
+
+/** Add or edit a vendor (freelance linguist or agency). */
+export function VendorForm({ vendor, onSaved, onClose }) {
+  const { user } = useSession();
+  const isAdmin = user.role === 'admin';
+  const keys = ['name', 'company', 'vendor_type', 'status', 'email', 'mobile_phone', 'office_phone', 'country', 'native_language', 'address',
+    'billing_address', 'website', 'linkedin', 'currency', 'payment_method', 'payment_details', 'notes'];
+  const initial = Object.fromEntries(keys.map((k) => [k, vendor?.[k] ?? '']));
+  if (!vendor) { initial.vendor_type = 'freelancer'; initial.status = 'testing'; }
+  initial.rates = vendor?.rates?.length
+    ? vendor.rates.map((p) => ({ ...blankPair, ...p, rate: trimNum(p.rate), unit: p.unit ?? '', currency: p.currency ?? '' }))
+    : [{ ...blankPair, service: 'Translation', unit: 'Word' }];
+  return (
+    <FormModal
+      xwide
+      title={vendor ? 'Edit vendor' : 'New vendor'}
+      initial={initial}
+      submitLabel={vendor ? 'Save changes' : 'Add vendor'}
+      onClose={onClose}
+      onSubmit={async (v) => {
+        const body = Object.fromEntries(keys.filter((k) => k !== 'payment_details' || isAdmin).map((k) => [k, v[k]]));
+        body.rates = v.rates;
+        const r = vendor ? await api('vendors/' + vendor.id, { method: 'PATCH', body }) : await api('vendors', { method: 'POST', body });
+        onSaved?.(vendor ? vendor.id : r.id);
+      }}
+    >
+      {(v, set, setV) => (<>
+        <h3 className="form-section full">Vendor</h3>
+        <Field label="Name"><input value={v.name} onChange={set('name')} required maxLength={160} placeholder="Person or agency name" /></Field>
+        <Field label="Company" hint="(optional)"><input value={v.company} onChange={set('company')} maxLength={160} /></Field>
+        <Field label="Type">
+          <select value={v.vendor_type} onChange={set('vendor_type')}>{VENDOR_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+        </Field>
+        <Field label="Status">
+          <select value={v.status} onChange={set('status')}>{VENDOR_STATUSES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+        </Field>
+        <Field label="Native language"><input list="lang-options-v" value={v.native_language} onChange={set('native_language')} maxLength={60} /></Field>
+        <datalist id="lang-options-v">{LANGUAGES.map((x) => <option key={x} value={x} />)}</datalist>
+        <Field label="Country"><input value={v.country} onChange={set('country')} maxLength={80} /></Field>
+
+        <h3 className="form-section full">Contact details</h3>
+        <Field label="Email"><input type="email" value={v.email} onChange={set('email')} /></Field>
+        <Field label="Mobile phone"><input type="tel" value={v.mobile_phone} onChange={set('mobile_phone')} /></Field>
+        <Field label="Office phone"><input type="tel" value={v.office_phone} onChange={set('office_phone')} /></Field>
+        <Field label="Website"><input value={v.website} onChange={set('website')} placeholder="example.com" /></Field>
+        <Field label="LinkedIn or ProZ profile"><input value={v.linkedin} onChange={set('linkedin')} /></Field>
+        <Field label="Address"><input value={v.address} onChange={set('address')} maxLength={500} /></Field>
+
+        <h3 className="form-section full">Services and rates</h3>
+        <div className="field full">
+          <span>What they translate and what they charge</span>
+          <LanguagePairs pairs={v.rates} defaultCurrency={v.currency || mainCurrency()} onChange={(rates) => setV((o) => ({ ...o, rates }))} />
+        </div>
+
+        <h3 className="form-section full">Payment</h3>
+        <Field label="Currency they invoice in" hint="(3 letters)"><input value={v.currency} onChange={set('currency')} maxLength={3} placeholder={mainCurrency()} /></Field>
+        <Field label="Payment method">
+          <select value={v.payment_method} onChange={set('payment_method')}>
+            <option value="">Not set</option>
+            {PAYMENT_METHODS.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+        </Field>
+        <Field label="Billing address"><textarea rows={2} value={v.billing_address} onChange={set('billing_address')} maxLength={500} /></Field>
+        {isAdmin
+          ? <Field label="Payment details" hint="(admins only)"><textarea rows={2} value={v.payment_details} onChange={set('payment_details')} maxLength={5000} placeholder="IBAN, PayPal email…" /></Field>
+          : <p className="hint">Only admins can see or edit bank and payment details.</p>}
         <Field label="Notes" hint="(optional)" full><textarea rows={3} value={v.notes} onChange={set('notes')} /></Field>
       </>)}
     </FormModal>

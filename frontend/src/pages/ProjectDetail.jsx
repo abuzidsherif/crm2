@@ -103,6 +103,11 @@ export default function ProjectDetail({ id }) {
                 </tbody>
                 <tfoot>
                   <tr><td colSpan={6}>Total ({p.currency})</td><td className="num"><b>{money(p.total, false, p.currency)}</b></td></tr>
+                  {Number(p.vendor_cost) > 0 && <>
+                    <tr className="sub"><td colSpan={6}>Vendor costs <small className="muted">(from tasks)</small></td><td className="num">− {money(p.vendor_cost, false, p.currency)}</td></tr>
+                    <tr><td colSpan={6}>Profit <small className="muted">({p.total > 0 ? Math.round((p.total - p.vendor_cost) / p.total * 100) : 0}% margin)</small></td>
+                      <td className={'num' + (p.total - p.vendor_cost < 0 ? ' danger-text' : '')}><b>{money(p.total - p.vendor_cost, false, p.currency)}</b></td></tr>
+                  </>}
                   {foreign && <tr><td colSpan={6}>Total in {p.main_currency} <small className="muted">(1 {p.currency} = {num(p.exchange_rate, 6)} {p.main_currency})</small></td><td className="num"><b>{money(p.total_base, false, p.main_currency)}</b></td></tr>}
                 </tfoot>
               </table>
@@ -132,7 +137,8 @@ export default function ProjectDetail({ id }) {
                         </td>
                         <td data-l="Task"><b>{t.task_type}</b>{t.notes && <small className="block muted">{t.notes}</small>}</td>
                         <td data-l="Language pair">{t.source_lang ? `${t.source_lang} → ${t.target_lang}` : <span className="muted">—</span>}</td>
-                        <td data-l="Assigned to">{t.assignee_user_name || t.assignee_name || <span className="muted">Not assigned</span>}{t.assignee_name && <small className="block muted">External</small>}</td>
+                        <td data-l="Assigned to">{t.vendor_id ? <><a href={'#/vendors/' + t.vendor_id} onClick={(e) => e.stopPropagation()}>{t.vendor_name}</a>{t.vendor_cost != null && <small className="block muted">Cost {money(t.vendor_cost, false, p.currency)}</small>}</>
+                          : t.assignee_user_name || t.assignee_name || <span className="muted">Not assigned</span>}{t.assignee_name && <small className="block muted">External</small>}</td>
                         <td data-l="Due">{t.due_date ? <span className={t.overdue ? 'late' : ''}>{date(t.due_date)}{t.due_time ? ' ' + hhmm(t.due_time) : ''}</span> : <span className="muted">—</span>}</td>
                         <td data-l="Status">{t.overdue ? <span className="badge ps-overdue">Overdue</span> : <span className={'badge ts-' + t.status}>{taskStatusLabel(t.status)}</span>}</td>
                         <td className="row-actions">{p.can_edit && <>

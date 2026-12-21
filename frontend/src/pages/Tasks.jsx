@@ -33,11 +33,11 @@ export default function Tasks() {
       .filter(WHEN[when].fn)
       .filter((t) => !who ? true
         : who === 'me' ? t.assignee_user_id === user.id || t.manager_id === user.id
-        : who === 'external' ? !!t.assignee_name
-        : who === 'none' ? !t.assignee_name && !t.assignee_user_id
+        : who === 'external' ? !!t.assignee_name || !!t.vendor_id
+        : who === 'none' ? !t.assignee_name && !t.assignee_user_id && !t.vendor_id
         : String(t.assignee_user_id) === who)
       .filter((t) => !s || [t.task_type, String(t.project_no), t.project_title, t.client_name, t.source_lang, t.target_lang,
-        t.assignee_user_name, t.assignee_name, t.manager_name].some((x) => x && String(x).toLowerCase().includes(s)));
+        t.assignee_user_name, t.assignee_name, t.vendor_name, t.manager_name].some((x) => x && String(x).toLowerCase().includes(s)));
   }, [data, when, who, search, user.id]);
 
   if (!data) return <Loading error={error} onRetry={reload} />;
@@ -72,7 +72,7 @@ export default function Tasks() {
             <option value="">Anyone</option>
             <option value="me">Mine (assigned or managed)</option>
             {Array.isArray(users) && users.filter((u) => u.active === undefined || +u.active).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            <option value="external">External linguists</option>
+            <option value="external">Vendors and external linguists</option>
             <option value="none">Not assigned</option>
           </select>
         </div>
@@ -103,7 +103,8 @@ export default function Tasks() {
                       <small className="block muted">{t.client_name}{t.manager_name ? ' · PM ' + t.manager_name : ''}</small>
                     </td>
                     <td data-l="Language pair">{t.source_lang ? `${t.source_lang} → ${t.target_lang}` : <span className="muted">—</span>}</td>
-                    <td data-l="Assigned to">{t.assignee_user_name || t.assignee_name || <span className="muted">Not assigned</span>}{t.assignee_name && <small className="block muted">External</small>}</td>
+                    <td data-l="Assigned to">{t.vendor_id ? <><a href={'#/vendors/' + t.vendor_id} onClick={(e) => e.stopPropagation()}>{t.vendor_name}</a></>
+                          : t.assignee_user_name || t.assignee_name || <span className="muted">Not assigned</span>}{t.assignee_name && <small className="block muted">External</small>}</td>
                     <td data-l="Due">{t.due_date ? <span className={t.overdue ? 'late' : ''}>{date(t.due_date)}{t.due_time ? ' ' + hhmm(t.due_time) : ''}</span> : <span className="muted">—</span>}</td>
                     <td data-l="Status">
                       {t.can_set_status ? (

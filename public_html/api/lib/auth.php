@@ -61,7 +61,7 @@ function auth_me(): void
         'currency' => cfg('currency', 'USD'),
         'company'  => cfg('company_name', 'CRM'),
         'salesSeeAll' => (bool) cfg('sales_see_all_clients', false),
-        'sampleData' => current_user() && is_admin() && q('SELECT 1 FROM clients WHERE is_sample = 1 LIMIT 1')->fetch() !== false,
+        'sampleData' => current_user() && is_admin() && q('SELECT 1 FROM clients WHERE is_sample = 1 UNION ALL SELECT 1 FROM vendors WHERE is_sample = 1 LIMIT 1')->fetch() !== false,
     ]);
 }
 
