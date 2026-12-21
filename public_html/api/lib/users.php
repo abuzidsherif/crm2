@@ -15,8 +15,8 @@ function users_list(): void
     $rows = q(
         'SELECT u.id, u.name, u.email, u.role, u.active, u.created_at, u.last_login_at,
                 (SELECT COUNT(*) FROM clients c WHERE c.owner_id = u.id) AS clients,
-                (SELECT COUNT(*) FROM deals d JOIN clients c ON c.id = d.client_id
-                  WHERE c.owner_id = u.id AND d.stage NOT IN ("won","lost")) AS open_deals
+                (SELECT COUNT(*) FROM quotes d JOIN clients c ON c.id = d.client_id
+                  WHERE c.owner_id = u.id AND d.status IN ("draft","sent","negotiation")) AS open_quotes
            FROM users u ORDER BY u.active DESC, u.role, u.name'
     )->fetchAll();
     json_out($rows);

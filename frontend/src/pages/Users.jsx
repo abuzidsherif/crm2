@@ -42,14 +42,14 @@ export default function Users() {
       <section className="card flush">
         <div className="scroll">
           <table className="stack">
-            <thead><tr><th>Name</th><th>Role</th><th className="num">Clients</th><th className="num">Open deals</th><th>Last sign-in</th><th></th></tr></thead>
+            <thead><tr><th>Name</th><th>Role</th><th className="num">Clients</th><th className="num">Open quotes</th><th>Last sign-in</th><th></th></tr></thead>
             <tbody>
               {data.map((u) => (
                 <tr key={u.id} className={+u.active ? '' : 'inactive'}>
                   <td data-l="Name"><b>{u.name}</b>{u.id === me.id && <small className="muted"> (you)</small>}<small className="block muted">{u.email}</small></td>
                   <td data-l="Role">{+u.active ? (u.role === 'admin' ? <span className="badge admin">Super admin</span> : <span className="badge">Sales</span>) : <span className="badge off">Deactivated</span>}</td>
                   <td data-l="Clients" className="num">{u.clients}</td>
-                  <td data-l="Open deals" className="num">{u.open_deals}</td>
+                  <td data-l="Open quotes" className="num">{u.open_quotes}</td>
                   <td data-l="Last sign-in">{u.last_login_at ? date(u.last_login_at) : <span className="muted">Never</span>}</td>
                   <td className="row-actions"><button className="link" onClick={() => setModal({ kind: 'edit', item: u })}>Edit</button></td>
                 </tr>

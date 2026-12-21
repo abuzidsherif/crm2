@@ -79,7 +79,7 @@ export default function ProjectDetail({ id }) {
               <Info label="Due date">{p.due_date && date(p.due_date)}</Info>
               <Info label="Due time">{hhmm(p.due_time)}</Info>
             </dl>
-            <p className="muted small">Time zone: {p.time_zone.replace(/_/g, ' ')}{p.deal_id ? ' · Created from a won deal' : ''}</p>
+            <p className="muted small">Time zone: {p.time_zone.replace(/_/g, ' ')}{p.quote_id ? <> · Created from <a href={'#/quotes/' + p.quote_id}>an accepted quote</a></> : ''}</p>
           </>
         )}
 

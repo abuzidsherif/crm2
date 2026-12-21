@@ -1,13 +1,12 @@
-export const STAGES = [
-  { id: 'lead', label: 'New lead' },
-  { id: 'contacted', label: 'Contacted' },
-  { id: 'quote_sent', label: 'Quote sent' },
+export const QUOTE_STATUSES = [
+  { id: 'draft', label: 'Draft' },
+  { id: 'sent', label: 'Sent' },
   { id: 'negotiation', label: 'Negotiation' },
-  { id: 'won', label: 'Won' },
-  { id: 'lost', label: 'Lost' },
+  { id: 'accepted', label: 'Accepted' },
+  { id: 'rejected', label: 'Rejected' },
 ];
-export const OPEN_STAGES = STAGES.slice(0, 4);
-export const stageLabel = (id) => STAGES.find((s) => s.id === id)?.label ?? id;
+export const OPEN_QUOTE_STATUSES = QUOTE_STATUSES.slice(0, 3);
+export const quoteStatusLabel = (id) => QUOTE_STATUSES.find((s) => s.id === id)?.label ?? id;
 
 let currency = 'USD';
 export const setCurrency = (c) => { currency = c || 'USD'; };

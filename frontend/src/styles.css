@@ -10,12 +10,13 @@
   --acc-soft: light-dark(#e8eefc, #1b2a4d);
   --side: #0f1a2e;
   --danger: light-dark(#c0362c, #ff7b72);
-  --st-lead: #64748b;
-  --st-contacted: #0284c7;
-  --st-quote_sent: #d97706;
+  --st-draft: #64748b;
+  --st-sent: #0284c7;
   --st-negotiation: #7c3aed;
+  --st-accepted: #16a34a;
+  --st-rejected: #9ca3af;
+  --st-expired: #dc2626;
   --st-won: #16a34a;
-  --st-lost: #9ca3af;
 }
 * { box-sizing: border-box; min-width: 0; }
 html, body, #root { height: 100%; }
@@ -143,8 +144,8 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--a
 .list .right { text-align: right; flex: none; }
 
 /* ---------- Stage colours ---------- */
-.st-lead { --st: var(--st-lead); } .st-contacted { --st: var(--st-contacted); } .st-quote_sent { --st: var(--st-quote_sent); }
-.st-negotiation { --st: var(--st-negotiation); } .st-won { --st: var(--st-won); } .st-lost { --st: var(--st-lost); }
+.st-draft { --st: var(--st-draft); } .st-sent { --st: var(--st-sent); } .st-negotiation { --st: var(--st-negotiation); }
+.st-accepted { --st: var(--st-accepted); } .st-rejected { --st: var(--st-rejected); } .st-expired { --st: var(--st-expired); }
 .bar-fill { background: var(--st); }
 .badge { display: inline-block; padding: 2px 9px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--soft); color: var(--ink); white-space: nowrap; }
 .badge[class*="st-"] { background: color-mix(in srgb, var(--st) 15%, transparent); color: color-mix(in srgb, var(--st) 75%, var(--ink)); }
@@ -449,3 +450,19 @@ tfoot tr.sub td { color: var(--mute); font-weight: 500; }
   .paper { border: 0; box-shadow: none; padding: 0; max-width: none; border-radius: 0; }
   .paper-lines tr { break-inside: avoid; }
 }
+
+/* ---------- Quotes ---------- */
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
+.seg button { font: inherit; font-weight: 600; border: 0; background: none; padding: 8px 14px; color: var(--mute); cursor: pointer; min-height: 40px; }
+.seg button.on { background: var(--acc-soft); color: var(--acc); }
+.rate-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 10px; }
+.chip-btn { font: inherit; font-size: 13.5px; border: 1px dashed var(--acc); color: var(--acc); background: var(--acc-soft); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.chip-btn:hover { border-style: solid; }
+.line-row.quote-line { display: grid; grid-template-columns: 1fr 1fr 1.2fr 0.8fr 0.8fr 0.8fr 0.9fr 44px; gap: 8px; align-items: center; margin-bottom: 8px; }
+.line-row.quote-line .line-total { text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width: 900px) {
+  .line-row.quote-line { grid-template-columns: 1fr 1fr 44px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .line-row.quote-line .line-total { text-align: left; }
+}
+.paper-subject { font-size: 17px; margin: 0 0 12px; }
+.deal-meta a.small { display: block; }

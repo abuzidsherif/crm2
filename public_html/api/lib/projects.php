@@ -4,7 +4,7 @@ declare(strict_types=1);
 if (!defined('CRM')) { http_response_code(404); exit; }
 
 /* Projects received from clients: general information, service lines and instructions.
-   Who may see or change a project follows its client, like deals. */
+   Who may see or change a project follows its client, like quotes. */
 
 const PROJECT_STATUSES = ['new', 'in_progress', 'on_hold', 'delivered', 'completed', 'cancelled'];
 const PROJECT_OPEN = ['new', 'in_progress', 'on_hold'];
@@ -278,16 +278,18 @@ function projects_delete(int $id): void
     json_out(['ok' => true]);
 }
 
-/** A won deal becomes a new project once, with the deal value as its first service line. */
-function project_from_won_deal(array $deal): ?int
+/** An accepted quote becomes a new project once, with the quote's lines as its services. */
+function project_from_quote(int $quoteId): int
 {
-    $existing = q('SELECT id FROM projects WHERE deal_id = ?', [$deal['id']])->fetchColumn();
+    $existing = q('SELECT id FROM projects WHERE quote_id = ?', [$quoteId])->fetchColumn();
     if ($existing) return (int) $existing;
-    q("INSERT INTO projects (client_id, project_no, title, status, start_date, deal_id, created_by, time_zone)
-       VALUES (?, ?, ?, 'new', CURDATE(), ?, ?, ?)",
-      [$deal['client_id'], next_project_no(), $deal['title'], $deal['id'], current_user()['id'], date_default_timezone_get()]);
+    $qt = q('SELECT * FROM quotes WHERE id = ?', [$quoteId])->fetch();
+    q("INSERT INTO projects (client_id, project_no, title, status, start_date, quote_id, contact_id, currency, exchange_rate, created_by, time_zone)
+       VALUES (?, ?, ?, 'new', CURDATE(), ?, ?, ?, ?, ?, ?)",
+      [$qt['client_id'], next_project_no(), $qt['title'], $quoteId, $qt['contact_id'], $qt['currency'], $qt['exchange_rate'],
+       current_user()['id'], date_default_timezone_get()]);
     $pid = (int) db()->lastInsertId();
-    q("INSERT INTO project_services (project_id, position, service, price_unit, rate, volume, cost) VALUES (?, 0, 'As quoted', 'Project', ?, 1, ?)",
-      [$pid, $deal['value'], $deal['value']]);
+    q('INSERT INTO project_services (project_id, position, source_lang, target_lang, service, price_unit, rate, volume, cost)
+       SELECT ?, position, source_lang, target_lang, service, unit, rate, volume, amount FROM quote_lines WHERE quote_id = ?', [$pid, $quoteId]);
     return $pid;
 }

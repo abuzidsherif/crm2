@@ -11,7 +11,7 @@ if (!defined('CRM')) { http_response_code(404); exit; }
 
 const INVOICE_STATUSES = ['open', 'paid', 'cancelled'];
 const COMPANY_KEYS = ['company_legal_name', 'company_address', 'company_tax_id', 'company_email', 'company_phone', 'company_website',
-                      'bank_details', 'invoice_footer', 'invoice_terms_days', 'default_tax_rate'];
+                      'bank_details', 'invoice_footer', 'invoice_terms_days', 'default_tax_rate', 'quote_valid_days', 'quote_terms'];
 
 function settings_all(): array
 {
@@ -31,12 +31,13 @@ function settings_update(): void
 {
     require_admin();
     $in = body();
-    $lims = ['company_address' => 500, 'bank_details' => 2000, 'invoice_footer' => 1000];
+    $lims = ['company_address' => 500, 'bank_details' => 2000, 'invoice_footer' => 1000, 'quote_terms' => 5000];
     foreach (COMPANY_KEYS as $k) {
         if (!array_key_exists($k, $in)) continue;
         $v = trim((string) $in[$k]);
         if (mb_strlen($v) > ($lims[$k] ?? 190)) json_fail('One of the company details is too long.', 422);
         if ($k === 'invoice_terms_days' && $v !== '' && (!ctype_digit($v) || (int) $v > 365)) json_fail('Payment terms must be 0 to 365 days.', 422);
+        if ($k === 'quote_valid_days' && $v !== '' && (!ctype_digit($v) || (int) $v > 365)) json_fail('Quote validity must be 0 to 365 days.', 422);
         if ($k === 'default_tax_rate' && $v !== '' && (!is_numeric($v) || (float) $v < 0 || (float) $v > 100)) json_fail('Tax rate must be 0 to 100%.', 422);
         if ($k === 'company_email' && $v !== '' && !filter_var($v, FILTER_VALIDATE_EMAIL)) json_fail('Company email is not valid.', 422);
         q('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)', [$k, $v]);

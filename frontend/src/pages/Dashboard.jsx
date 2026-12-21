@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { OPEN_STAGES, money, moneyShort, date, daysFromToday, stageLabel, parseDate } from '../format.js';
+import { OPEN_QUOTE_STATUSES as OPEN_STAGES, money, moneyShort, date, daysFromToday, quoteStatusLabel as stageLabel, parseDate } from '../format.js';
 import { Confirm, Loading, useLoad, StageBadge } from '../ui.jsx';
 import { api } from '../api.js';
 import { useSession } from '../session.js';
-import { DealForm } from '../forms.jsx';
+import { QuoteForm } from './Quotes.jsx';
 
 export default function Dashboard() {
   const { user, sampleData, refresh } = useSession();
@@ -40,7 +40,7 @@ export default function Dashboard() {
           <button className="btn small ghost" onClick={() => setRemoving(true)}>Remove sample data</button>
         </div>
       )}
-      {removing && <Confirm title="Remove all sample data?" text="This deletes the 7 sample clients and leads with their contacts, deals, projects, tasks and notes. Your own data is not touched."
+      {removing && <Confirm title="Remove all sample data?" text="This deletes the 7 sample clients and leads with their contacts, quotes, projects, tasks and notes, the sample vendors and the sample invoices. Your own data is not touched."
         onClose={() => setRemoving(false)} onConfirm={async () => { await api('sample-data', { method: 'DELETE' }); await refresh(); reload(); }} />}
       <header className="page-head">
         <div>
@@ -54,27 +54,27 @@ export default function Dashboard() {
               {users.filter((u) => +u.active).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select>
           )}
-          <button className="btn" onClick={() => setAdding(true)}>New deal</button>
+          <button className="btn" onClick={() => setAdding(true)}>New quote</button>
         </div>
       </header>
 
       <section className="kpis">
-        <div className="kpi"><span>Open pipeline</span><b>{money(openTotal, true)}</b><small>{openCount} open deal{openCount === 1 ? '' : 's'}</small></div>
-        <div className="kpi accent"><span>Won this month</span><b>{money(d.wonMonth.total, true)}</b><small>{d.wonMonth.cnt} deal{+d.wonMonth.cnt === 1 ? '' : 's'}</small></div>
-        <div className="kpi"><span>Win rate, last 90 days</span><b>{d.winRate === null ? '—' : d.winRate + '%'}</b><small>won vs. lost deals</small></div>
+        <div className="kpi"><span>Open quotes</span><b>{money(openTotal, true)}</b><small>{openCount} open quote{openCount === 1 ? '' : 's'}, before tax</small></div>
+        <div className="kpi accent"><span>Accepted this month</span><b>{money(d.wonMonth.total, true)}</b><small>{d.wonMonth.cnt} quote{+d.wonMonth.cnt === 1 ? '' : 's'}</small></div>
+        <div className="kpi"><span>Acceptance rate, last 90 days</span><b>{d.winRate === null ? '—' : d.winRate + '%'}</b><small>accepted vs. rejected quotes</small></div>
         <div className="kpi"><span>Projects, last 12 months</span><b>{money(yearTotal, true)}</b><small>total project value</small></div>
       </section>
 
       <div className="cols">
         <section className="card">
-          <h2>Pipeline by stage</h2>
+          <h2>Open quotes by status</h2>
           <div className="bars">
             {OPEN_STAGES.map((s) => {
               const row = byStage[s.id];
               const v = Number(row?.total || 0);
               return (
                 <a className="bar-row" key={s.id} href="#/pipeline">
-                  <span className="bar-label">{s.label}<small>{row?.cnt || 0} deal{+(row?.cnt || 0) === 1 ? '' : 's'}</small></span>
+                  <span className="bar-label">{s.label}<small>{row?.cnt || 0} quote{+(row?.cnt || 0) === 1 ? '' : 's'}</small></span>
                   <span className="bar-track"><span className={'bar-fill st-' + s.id} style={{ width: (v / maxStage) * 100 + '%' }} /></span>
                   <span className="bar-val">{money(v, true)}</span>
                 </a>
@@ -99,16 +99,16 @@ export default function Dashboard() {
 
       <div className="cols">
         <section className="card">
-          <h2>Closing in the next 14 days</h2>
-          {d.dueSoon.length === 0 ? <p className="muted">No open deals with a close date in the next two weeks.</p> : (
+          <h2>Quotes expiring in the next 14 days</h2>
+          {d.dueSoon.length === 0 ? <p className="muted">No sent quotes expire in the next two weeks.</p> : (
             <ul className="list">
               {d.dueSoon.map((x) => {
                 const days = daysFromToday(x.expected_close);
                 return (
                   <li key={x.id}>
-                    <a href={'#/clients/' + x.client_id}>
-                      <span><b>{x.title}</b><small>{x.client_name} · <StageBadge stage={x.stage} label={stageLabel(x.stage)} /></small></span>
-                      <span className="right"><b>{money(x.value)}</b><small className={days < 0 ? 'late' : ''}>{days < 0 ? `${-days} days overdue` : days === 0 ? 'Today' : date(x.expected_close)}</small></span>
+                    <a href={'#/quotes/' + x.id}>
+                      <span><b>{x.quote_no} {x.title}</b><small>{x.client_name} · <StageBadge stage={x.stage} label={stageLabel(x.stage)} /></small></span>
+                      <span className="right"><b>{money(x.value)}</b><small className={days < 0 ? 'late' : ''}>{days < 0 ? `Expired ${-days} day${days === -1 ? '' : 's'} ago` : days === 0 ? 'Today' : date(x.expected_close)}</small></span>
                     </a>
                   </li>
                 );
@@ -139,7 +139,7 @@ export default function Dashboard() {
           <h2>Team this month</h2>
           <div className="scroll">
             <table>
-              <thead><tr><th>Salesperson</th><th className="num">Open pipeline</th><th className="num">Won this month</th></tr></thead>
+              <thead><tr><th>Salesperson</th><th className="num">Open quotes</th><th className="num">Accepted this month</th></tr></thead>
               <tbody>
                 {d.reps.map((r) => (
                   <tr key={r.id}><td>{r.name}</td><td className="num">{money(r.open_value)}</td><td className="num"><b>{money(r.won_month)}</b></td></tr>
@@ -150,7 +150,7 @@ export default function Dashboard() {
         </section>
       )}
 
-      {adding && <DealForm onClose={() => setAdding(false)} onSaved={reload} />}
+      {adding && <QuoteForm onClose={() => setAdding(false)} onSaved={(id) => { location.hash = '#/quotes/' + id; }} />}
     </>
   );
 }

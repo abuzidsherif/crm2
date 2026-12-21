@@ -420,11 +420,12 @@ export function CompanySettings() {
   if (!data) return <Loading error={error} onRetry={reload} />;
   const rows = [['Legal name', data.company_legal_name], ['Address', data.company_address], ['Tax / VAT ID', data.company_tax_id], ['Email', data.company_email],
     ['Phone', data.company_phone], ['Website', data.company_website], ['Payment terms', data.invoice_terms_days !== '' ? data.invoice_terms_days + ' days' : ''],
-    ['Default tax', data.default_tax_rate ? data.default_tax_rate + '%' : ''], ['Payment details', data.bank_details], ['Invoice footer', data.invoice_footer]];
+    ['Default tax', data.default_tax_rate ? data.default_tax_rate + '%' : ''], ['Payment details', data.bank_details], ['Footer', data.invoice_footer],
+    ['Quotes valid for', data.quote_valid_days !== '' ? data.quote_valid_days + ' days' : ''], ['Quote terms', data.quote_terms]];
   return (
     <section className="card">
       <div className="card-head">
-        <div><h2>Company details</h2><p className="muted small">Printed on your invoices.</p></div>
+        <div><h2>Company details</h2><p className="muted small">Printed on your quotes and invoices.</p></div>
         <button className="btn small" onClick={() => setEditing(true)}>Edit</button>
       </div>
       <dl className="details">
@@ -443,7 +444,9 @@ export function CompanySettings() {
             <Field label="Payment terms" hint="(days until due)"><input inputMode="numeric" value={v.invoice_terms_days} onChange={set('invoice_terms_days')} /></Field>
             <Field label="Default tax rate %"><input inputMode="decimal" value={v.default_tax_rate} onChange={set('default_tax_rate')} /></Field>
             <Field label="Payment details" hint="(bank, IBAN, SWIFT, PayPal…)" full><textarea rows={4} value={v.bank_details} onChange={set('bank_details')} maxLength={2000} /></Field>
-            <Field label="Invoice footer" hint="(optional)" full><textarea rows={2} value={v.invoice_footer} onChange={set('invoice_footer')} maxLength={1000} /></Field>
+            <Field label="Footer" hint="(optional, on quotes and invoices)" full><textarea rows={2} value={v.invoice_footer} onChange={set('invoice_footer')} maxLength={1000} /></Field>
+            <Field label="Quotes valid for" hint="(days)"><input inputMode="numeric" value={v.quote_valid_days} onChange={set('quote_valid_days')} /></Field>
+            <Field label="Standard quote terms" hint="(new quotes start with these)" full><textarea rows={3} value={v.quote_terms} onChange={set('quote_terms')} maxLength={5000} /></Field>
           </>)}
         </FormModal>
       )}

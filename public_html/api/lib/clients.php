@@ -140,7 +140,7 @@ function clients_list(): void
                    c.industry_id, c.company_class_id, c.region, c.created_by, cb.name AS created_by_name, c.websites, c.email, c.phone, c.country, c.owner_id, c.created_at,
                    u.name AS owner_name, lp.pairs AS language_pairs,
                    COALESCE(p.total, 0) AS total_value, COALESCE(p.cnt, 0) AS projects, p.last_date AS last_project,
-                   COALESCE(d.open_cnt, 0) AS open_deals, COALESCE(d.open_value, 0) AS open_value
+                   COALESCE(d.open_cnt, 0) AS open_quotes, COALESCE(d.open_value, 0) AS open_value
               FROM clients c
               LEFT JOIN users u ON u.id = c.owner_id
               LEFT JOIN users cb ON cb.id = c.created_by
@@ -149,8 +149,8 @@ function clients_list(): void
                            FROM projects pr
                            LEFT JOIN (SELECT project_id, SUM(cost) total FROM project_services GROUP BY project_id) s ON s.project_id = pr.id
                           WHERE pr.status <> "cancelled" GROUP BY pr.client_id) p ON p.client_id = c.id
-              LEFT JOIN (SELECT client_id, COUNT(*) open_cnt, SUM(value) open_value
-                           FROM deals WHERE stage NOT IN ("won","lost") GROUP BY client_id) d ON d.client_id = c.id
+              LEFT JOIN (SELECT client_id, COUNT(*) open_cnt, ROUND(SUM(subtotal * exchange_rate), 2) open_value
+                           FROM quotes WHERE status IN ("draft","sent","negotiation") GROUP BY client_id) d ON d.client_id = c.id
               LEFT JOIN (SELECT client_id, GROUP_CONCAT(DISTINCT CONCAT(source_lang, CHAR(9), target_lang)
                                   ORDER BY source_lang, target_lang SEPARATOR "\n") pairs
                            FROM client_language_pairs GROUP BY client_id) lp ON lp.client_id = c.id'
@@ -192,7 +192,8 @@ function clients_get(int $id): void
     $me = current_user()['id'];
     foreach ($c['client_notes'] as &$n) $n['can_delete'] = is_admin() || (int) $n['author_id'] === $me;
     unset($n);
-    $c['deals'] = q('SELECT * FROM deals WHERE client_id = ? ORDER BY FIELD(stage,"lead","contacted","quote_sent","negotiation","won","lost"), updated_at DESC', [$id])->fetchAll();
+    $c['quotes'] = array_map(fn($r) => quote_row($r, (int) $me),
+        q(QUOTE_SELECT . ' WHERE q.client_id = ? ORDER BY FIELD(q.status,"draft","sent","negotiation","accepted","rejected"), q.issue_date DESC, q.id DESC', [$id])->fetchAll());
     $c['projects'] = array_map('project_row',
         q(project_select() . ' WHERE p.client_id = ? ORDER BY p.project_no DESC', [$id])->fetchAll());
     $c['main_currency'] = cfg('currency', 'USD');

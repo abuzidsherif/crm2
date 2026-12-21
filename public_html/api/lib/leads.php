@@ -109,7 +109,7 @@ function clients_convert(int $id): void
     json_out(['ok' => true]);
 }
 
-/** Winning a deal makes a lead a client. */
+/** Accepting a quote makes a lead a client. */
 function convert_on_win(int $clientId): void
 {
     q('UPDATE clients SET lead_status = "converted", converted_at = NOW() WHERE id = ? AND lead_status <> "converted"', [$clientId]);

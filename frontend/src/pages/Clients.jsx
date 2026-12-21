@@ -8,7 +8,7 @@ const SORTS = {
   name: { label: 'Name', fn: (a, b) => a.name.localeCompare(b.name) },
   spent: { label: 'Project value', fn: (a, b) => b.total_value - a.total_value },
   recent: { label: 'Latest project', fn: (a, b) => String(b.last_project || '').localeCompare(String(a.last_project || '')) },
-  open: { label: 'Open pipeline', fn: (a, b) => b.open_value - a.open_value },
+  open: { label: 'Open quotes', fn: (a, b) => b.open_value - a.open_value },
 };
 
 export default function Clients() {
@@ -99,7 +99,7 @@ export default function Clients() {
                   <th>Lead source</th>
                   <th>Services</th>
                   {showOwner && <th>Owner</th>}
-                  <th className="num">Open pipeline</th>
+                  <th className="num">Open quotes</th>
                   <th className="num">Project value</th>
                 </tr>
               </thead>
@@ -115,7 +115,7 @@ export default function Clients() {
                       ? <>{c.language_pairs.slice(0, 2).map((p) => `${p.source} → ${p.target}`).join(', ')}{c.language_pairs.length > 2 && <small className="muted"> +{c.language_pairs.length - 2} more</small>}</>
                       : <span className="muted">—</span>}</td>
                     {showOwner && <td data-l="Owner">{c.owner_name || <span className="muted">Unassigned</span>}</td>}
-                    <td data-l="Open pipeline" className="num">{c.open_deals ? <>{money(c.open_value)} <small className="muted">({c.open_deals})</small></> : <span className="muted">—</span>}</td>
+                    <td data-l="Open quotes" className="num">{c.open_quotes ? <>{money(c.open_value)} <small className="muted">({c.open_quotes})</small></> : <span className="muted">—</span>}</td>
                     <td data-l="Project value" className="num"><b>{money(c.total_value)}</b> <small className="muted">({c.projects})</small></td>
                   </tr>
                 ))}

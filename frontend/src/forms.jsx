@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { TASK_LINE_KINDS, VENDOR_TYPES, VENDOR_STATUSES, PAYMENT_METHODS, stars, STAGES, today, CLIENT_TYPES, LEAD_STATUSES, COMPANY_SIZES, REGIONS, LOOKUP_KINDS, LANGUAGES, PROJECT_STATUSES, SERVICES, PRICE_UNITS, INDUSTRIES, TASK_STATUSES, money, mainCurrency, timeZones, localTimeZone, hhmm } from './format.js';
+import { TASK_LINE_KINDS, VENDOR_TYPES, VENDOR_STATUSES, PAYMENT_METHODS, stars, today, CLIENT_TYPES, LEAD_STATUSES, COMPANY_SIZES, REGIONS, LOOKUP_KINDS, LANGUAGES, PROJECT_STATUSES, SERVICES, PRICE_UNITS, INDUSTRIES, TASK_STATUSES, money, mainCurrency, timeZones, localTimeZone, hhmm } from './format.js';
 import { Field, FormModal } from './ui.jsx';
 import { useSession } from './session.js';
 
@@ -202,57 +202,6 @@ export function ContactForm({ clientId, contact, onSaved, onClose }) {
   );
 }
 
-/** Deal form. Pass clientId to lock the client, or let the person choose one of theirs. */
-export function DealForm({ deal, clientId, onSaved, onClose }) {
-  const [clients, setClients] = useState(null);
-  const { user } = useSession();
-  useEffect(() => {
-    if (!deal && !clientId) {
-      api('clients').then((cs) => setClients(user.role === 'admin' ? cs : cs.filter((c) => c.owner_id === user.id))).catch(() => setClients([]));
-    }
-  }, [deal, clientId, user]);
-  const initial = deal
-    ? { ...deal, expected_close: deal.expected_close ?? '', notes: deal.notes ?? '' }
-    : { client_id: clientId ?? '', title: '', value: '', stage: 'lead', expected_close: '', notes: '' };
-  return (
-    <FormModal
-      title={deal ? 'Edit deal' : 'New deal'}
-      initial={initial}
-      submitLabel={deal ? 'Save changes' : 'Add deal'}
-      onClose={onClose}
-      onSubmit={async (v) => {
-        const body = { title: v.title, value: v.value, stage: v.stage, expected_close: v.expected_close, notes: v.notes };
-        let r;
-        if (deal) r = await api('deals/' + deal.id, { method: 'PATCH', body });
-        else r = await api('deals', { method: 'POST', body: { ...body, client_id: Number(v.client_id) } });
-        onSaved?.(v, deal, r);
-      }}
-    >
-      {(v, set) => (<>
-        {!deal && !clientId && (
-          <Field label="Client" full>
-            <select value={v.client_id} onChange={set('client_id')} required>
-              <option value="">{clients ? (clients.length ? 'Choose a client' : 'Add a client first') : 'Loading…'}</option>
-              {(clients || []).map((c) => <option key={c.id} value={c.id}>{c.name}{c.company ? ' — ' + c.company : ''}</option>)}
-            </select>
-          </Field>
-        )}
-        <Field label="Deal title" full><input value={v.title} onChange={set('title')} required maxLength={200} placeholder="e.g. Clinical trial consent forms, 6 languages" /></Field>
-        <Field label="Value"><input value={v.value} onChange={set('value')} required inputMode="decimal" placeholder="0.00" /></Field>
-        <Field label="Stage">
-          <select value={v.stage} onChange={set('stage')}>
-            {STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-          </select>
-        </Field>
-        <Field label="Expected close" hint="(optional)"><input type="date" value={v.expected_close} onChange={set('expected_close')} /></Field>
-        <Field label="Notes" hint="(optional)" full><textarea rows={3} value={v.notes} onChange={set('notes')} /></Field>
-        {v.stage === 'won' && (!deal || deal.stage !== 'won') && (
-          <p className="hint full">Marking a deal as won creates a project for this client automatically.</p>
-        )}
-      </>)}
-    </FormModal>
-  );
-}
 
 const num = (v) => Number(String(v ?? '').replace(/[,\s]/g, '')) || 0;
 // "15917.00" -> "15917", "0.0800" -> "0.08"

@@ -1,9 +1,10 @@
 import React, { useState } from 'react';
 import { api } from '../api.js';
-import { STAGES, money, date, stageLabel, clientTypeLabel, websiteList, websiteLabel, leadStatusLabel, regionLabel, lookupName, mainCurrency } from '../format.js';
-import { Confirm, Loading, StageBadge, useLoad, useToast } from '../ui.jsx';
+import { money, date, clientTypeLabel, websiteList, websiteLabel, leadStatusLabel, regionLabel, lookupName, mainCurrency } from '../format.js';
+import { Confirm, Loading, useLoad, useToast } from '../ui.jsx';
+import { QuotesSection } from './Quotes.jsx';
 import { useSession } from '../session.js';
-import { ClientForm, ContactForm, DealForm, ProjectForm, useLookups } from '../forms.jsx';
+import { ClientForm, ContactForm, ProjectForm, useLookups } from '../forms.jsx';
 import { ProjectTable } from './Projects.jsx';
 import { InvoicesSection } from './Invoices.jsx';
 
@@ -25,8 +26,8 @@ export default function ClientDetail({ id }) {
 
   const live = c.projects.filter((p) => p.status !== 'cancelled');
   const spent = live.reduce((a, p) => a + Number(p.total_base), 0);
-  const open = c.deals.filter((d) => !['won', 'lost'].includes(d.stage));
-  const openValue = open.reduce((a, d) => a + Number(d.value), 0);
+  const open = c.quotes.filter((q) => ['draft', 'sent', 'negotiation'].includes(q.status));
+  const openValue = open.reduce((a, q) => a + Number(q.value_base), 0);
   const first = live.map((p) => p.start_date || p.created_at).filter(Boolean).sort()[0] ?? null;
   const edit = c.can_edit;
   const isLead = c.lead_status !== 'converted';
@@ -37,13 +38,7 @@ export default function ClientDetail({ id }) {
     catch (e) { toast(e.message, 'bad'); }
   }
 
-  async function setStage(d, stage) {
-    try {
-      const r = await api('deals/' + d.id, { method: 'PATCH', body: { stage } });
-      if (stage === 'won' && r.project_id) toast('Won! A project was created below.');
-      reload();
-    } catch (e) { toast(e.message, 'bad'); }
-  }
+
 
   return (
     <>
@@ -66,7 +61,7 @@ export default function ClientDetail({ id }) {
 
       <section className="kpis">
         <div className="kpi accent"><span>Total project value</span><b>{money(spent)}</b><small>{live.length} project{live.length === 1 ? '' : 's'}</small></div>
-        <div className="kpi"><span>Open pipeline</span><b>{money(openValue)}</b><small>{open.length} open deal{open.length === 1 ? '' : 's'}</small></div>
+        <div className="kpi"><span>Open quotes</span><b>{money(openValue)}</b><small>{open.length} open quote{open.length === 1 ? '' : 's'}</small></div>
         <div className="kpi"><span>Average project</span><b>{live.length ? money(spent / live.length) : '—'}</b><small>{first ? 'Client since ' + date(first) : 'No projects yet'}</small></div>
         <div className="kpi contact">
           <span>Contact</span>
@@ -162,41 +157,7 @@ export default function ClientDetail({ id }) {
 
       <Notes c={c} reload={reload} />
 
-      <section className="card">
-        <div className="card-head">
-          <h2>Deals</h2>
-          {edit && <button className="btn small" onClick={() => setModal({ kind: 'deal' })}>Add deal</button>}
-        </div>
-        {c.deals.length === 0 ? <p className="muted">No deals yet.</p> : (
-          <div className="scroll">
-            <table className="stack">
-              <thead><tr><th>Deal</th><th>Stage</th><th className="num">Value</th><th>Expected close</th><th></th></tr></thead>
-              <tbody>
-                {c.deals.map((d) => (
-                  <tr key={d.id}>
-                    <td data-l="Deal"><b>{d.title}</b>{d.notes && <small className="block muted">{d.notes}</small>}</td>
-                    <td data-l="Stage">
-                      {edit ? (
-                        <select className={'stage-select st-' + d.stage} aria-label={'Stage of ' + d.title} value={d.stage} onChange={(e) => setStage(d, e.target.value)}>
-                          {STAGES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
-                        </select>
-                      ) : <StageBadge stage={d.stage} label={stageLabel(d.stage)} />}
-                    </td>
-                    <td data-l="Value" className="num">{money(d.value)}</td>
-                    <td data-l="Expected close">{d.closed_at ? <span className="muted">Closed {date(d.closed_at)}</span> : date(d.expected_close)}</td>
-                    <td className="row-actions">
-                      {edit && <>
-                        <button className="link" onClick={() => setModal({ kind: 'deal', item: d })}>Edit</button>
-                        <button className="link danger-text" onClick={() => setModal({ kind: 'delDeal', item: d })}>Delete</button>
-                      </>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      <QuotesSection c={c} reload={reload} />
 
       <section className="card">
         <div className="card-head">
@@ -204,7 +165,7 @@ export default function ClientDetail({ id }) {
           {edit && <button className="btn small" onClick={() => setModal({ kind: 'project' })}>New project</button>}
         </div>
         {c.projects.length === 0
-          ? <p className="muted">No projects yet. Won deals become projects automatically, and you can add projects by hand.</p>
+          ? <p className="muted">No projects yet. Accepted quotes become projects automatically, and you can add projects by hand.</p>
           : <ProjectTable rows={c.projects} />}
       </section>
 
@@ -214,14 +175,8 @@ export default function ClientDetail({ id }) {
       {modal?.kind === 'delContact' && <Confirm title={`Delete ${modal.item.name}?`} text="This contact will be removed from this company."
         onClose={close} onConfirm={async () => { await api('contacts/' + modal.item.id, { method: 'DELETE' }); reload(); }} />}
       {modal?.kind === 'client' && <ClientForm client={c} onClose={close} onSaved={reload} />}
-      {modal?.kind === 'deal' && <DealForm deal={modal.item} clientId={c.id} onClose={close} onSaved={(v, old) => {
-        if (v.stage === 'won' && old?.stage !== 'won') toast('Won! A project was created below.');
-        reload();
-      }} />}
       {modal?.kind === 'project' && <ProjectForm clientId={c.id} onClose={close} onSaved={(id) => { location.hash = '#/projects/' + id; }} />}
-      {modal?.kind === 'delDeal' && <Confirm title="Delete deal?" text={`“${modal.item.title}” will be removed. A project already created from it is kept.`}
-        onClose={close} onConfirm={async () => { await api('deals/' + modal.item.id, { method: 'DELETE' }); reload(); }} />}
-      {modal?.kind === 'delClient' && <Confirm title={`Delete ${c.name}?`} text={`This permanently deletes the ${kindWord} with all their contacts, notes, deals and projects. This can't be undone.`}
+      {modal?.kind === 'delClient' && <Confirm title={`Delete ${c.name}?`} text={`This permanently deletes the ${kindWord} with all their contacts, notes, quotes, projects and invoices. This can't be undone.`}
         onClose={close} onConfirm={async () => { await api('clients/' + c.id, { method: 'DELETE' }); location.hash = '#/clients'; }} />}
     </>
   );

@@ -23,7 +23,7 @@ require __DIR__ . '/lib/auth.php';
 require __DIR__ . '/lib/users.php';
 require __DIR__ . '/lib/leads.php';
 require __DIR__ . '/lib/clients.php';
-require __DIR__ . '/lib/deals.php';
+require __DIR__ . '/lib/quotes.php';
 require __DIR__ . '/lib/projects.php';
 require __DIR__ . '/lib/tasks.php';
 require __DIR__ . '/lib/tm.php';
@@ -71,10 +71,12 @@ $routes = [
     'PATCH lookups/:id'   => fn() => lookups_update($id),
     'DELETE lookups/:id'  => fn() => lookups_delete($id),
 
-    'GET deals'           => fn() => deals_list(),
-    'POST deals'          => fn() => deals_create(),
-    'PATCH deals/:id'     => fn() => deals_update($id),
-    'DELETE deals/:id'    => fn() => deals_delete($id),
+    'GET quotes'          => fn() => quotes_list(),
+    'POST quotes'         => fn() => quotes_create(),
+    'GET quotes/:id'      => fn() => quotes_get($id),
+    'PATCH quotes/:id'    => fn() => quotes_update($id),
+    'DELETE quotes/:id'   => fn() => quotes_delete($id),
+    'POST quotes/:id/copy' => fn() => quotes_copy($id),
 
     'GET projects'        => fn() => projects_list(),
     'POST projects'       => fn() => projects_create(),

@@ -5,7 +5,6 @@ declare(strict_types=1);
  * Shared helpers for the CRM API: config, database, sessions, auth, JSON I/O.
  */
 
-const STAGES = ['lead', 'contacted', 'quote_sent', 'negotiation', 'won', 'lost'];
 
 if (!defined('CRM')) { http_response_code(404); exit; }
 
