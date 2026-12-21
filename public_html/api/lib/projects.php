@@ -27,7 +27,9 @@ function project_select(): string
 {
     return 'SELECT p.*, c.name AS client_name, c.company AS client_company, c.owner_id, m.name AS manager_name,
                    COALESCE(s.total, 0) AS total, ROUND(COALESCE(s.total, 0) * p.exchange_rate, 2) AS total_base,
-                   COALESCE(s.cnt, 0) AS service_count, s.pairs
+                   COALESCE(s.cnt, 0) AS service_count, s.pairs,
+                   (SELECT COUNT(*) FROM project_tasks t WHERE t.project_id = p.id AND t.status <> "cancelled") AS task_count,
+                   (SELECT COUNT(*) FROM project_tasks t WHERE t.project_id = p.id AND t.status = "done") AS tasks_done
               FROM projects p
               JOIN clients c ON c.id = p.client_id
               LEFT JOIN users m ON m.id = p.manager_id
@@ -197,6 +199,7 @@ function projects_get(int $id): void
     $p['services'] = q('SELECT id, source_lang, target_lang, service, price_unit, rate, volume, cost
                           FROM project_services WHERE project_id = ? ORDER BY position, id', [$id])->fetchAll();
     $p['main_currency'] = cfg('currency', 'USD');
+    $p['tasks'] = project_tasks($id, $p['time_zone']);
     json_out($p);
 }
 

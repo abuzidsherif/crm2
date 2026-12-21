@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { STAGES, today, CLIENT_TYPES, LANGUAGES, PROJECT_STATUSES, SERVICES, PRICE_UNITS, INDUSTRIES, money, mainCurrency, timeZones, localTimeZone, hhmm } from './format.js';
+import { STAGES, today, CLIENT_TYPES, LANGUAGES, PROJECT_STATUSES, SERVICES, PRICE_UNITS, INDUSTRIES, TASK_STATUSES, money, mainCurrency, timeZones, localTimeZone, hhmm } from './format.js';
 import { Field, FormModal } from './ui.jsx';
 import { useSession } from './session.js';
 
@@ -266,6 +266,81 @@ export function ProjectForm({ project, clientId, onSaved, onClose }) {
           </Field>
         </>);
       }}
+    </FormModal>
+  );
+}
+
+/** Task inside a project. The language pair can be picked from the project's services or typed. */
+export function TaskForm({ task, project, onSaved, onClose }) {
+  const [users, setUsers] = useState([]);
+  useEffect(() => { api('users').then((u) => setUsers(u.filter((x) => x.active === undefined || +x.active))).catch(() => {}); }, []);
+  const pairs = [...new Set((project.services || []).filter((s) => s.source_lang).map((s) => s.source_lang + '\t' + s.target_lang))];
+  const initial = task
+    ? { ...task, source_lang: task.source_lang ?? '', target_lang: task.target_lang ?? '', assignee_user_id: task.assignee_user_id ?? '',
+        assignee_name: task.assignee_name ?? '', due_date: task.due_date ?? '', due_time: hhmm(task.due_time), notes: task.notes ?? '',
+        who: task.assignee_name ? 'external' : 'team' }
+    : { task_type: 'Translation', source_lang: pairs[0]?.split('\t')[0] ?? '', target_lang: pairs[0]?.split('\t')[1] ?? '',
+        assignee_user_id: '', assignee_name: '', who: 'team', due_date: project.due_date ?? '', due_time: hhmm(project.due_time),
+        status: 'todo', notes: '' };
+  return (
+    <FormModal
+      wide
+      title={task ? 'Edit task' : 'New task'}
+      initial={initial}
+      submitLabel={task ? 'Save changes' : 'Add task'}
+      onClose={onClose}
+      onSubmit={async (v) => {
+        const body = { task_type: v.task_type, source_lang: v.source_lang, target_lang: v.target_lang, due_date: v.due_date,
+          due_time: v.due_time, status: v.status, notes: v.notes,
+          assignee_user_id: v.who === 'team' ? v.assignee_user_id : '', assignee_name: v.who === 'external' ? v.assignee_name : '' };
+        if (task) await api('tasks/' + task.id, { method: 'PATCH', body });
+        else await api('tasks', { method: 'POST', body: { ...body, project_id: project.id } });
+        onSaved?.();
+      }}
+    >
+      {(v, set, setV) => (<>
+        <Field label="Task">
+          <input list="service-options-t" value={v.task_type} onChange={set('task_type')} required maxLength={80} />
+          <datalist id="service-options-t">{SERVICES.map((x) => <option key={x} value={x} />)}</datalist>
+        </Field>
+        <Field label="Status">
+          <select value={v.status} onChange={set('status')}>{TASK_STATUSES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+        </Field>
+        {pairs.length > 0 && (
+          <Field label="Language pair from this project" full>
+            <select value={v.source_lang + '\t' + v.target_lang} onChange={(e) => {
+              const [source_lang = '', target_lang = ''] = e.target.value.split('\t');
+              setV((o) => ({ ...o, source_lang, target_lang }));
+            }}>
+              <option value={'\t'}>None</option>
+              {pairs.map((p) => <option key={p} value={p}>{p.replace('\t', ' → ')}</option>)}
+              {v.source_lang && !pairs.includes(v.source_lang + '\t' + v.target_lang) && <option value={v.source_lang + '\t' + v.target_lang}>{v.source_lang} → {v.target_lang}</option>}
+            </select>
+          </Field>
+        )}
+        <Field label="From" hint="(optional)"><input list="lang-options-p" value={v.source_lang} onChange={set('source_lang')} /></Field>
+        <Field label="To" hint="(optional)"><input list="lang-options-p" value={v.target_lang} onChange={set('target_lang')} /></Field>
+        <datalist id="lang-options-p">{LANGUAGES.map((x) => <option key={x} value={x} />)}</datalist>
+        <Field label="Assigned to">
+          <select value={v.who} onChange={set('who')}>
+            <option value="team">A team member</option>
+            <option value="external">An external linguist or vendor</option>
+          </select>
+        </Field>
+        {v.who === 'team' ? (
+          <Field label="Team member">
+            <select value={v.assignee_user_id} onChange={set('assignee_user_id')}>
+              <option value="">Not assigned yet</option>
+              {users.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+            </select>
+          </Field>
+        ) : (
+          <Field label="Name"><input value={v.assignee_name} onChange={set('assignee_name')} maxLength={160} placeholder="e.g. Amina Yusuf" /></Field>
+        )}
+        <Field label="Due date" hint="(optional)"><input type="date" value={v.due_date} onChange={set('due_date')} /></Field>
+        <Field label="Due time" hint={`(${(project.time_zone || 'UTC').replace(/_/g, ' ')})`}><input type="time" value={v.due_time} onChange={set('due_time')} /></Field>
+        <Field label="Notes" hint="(optional)" full><textarea rows={3} value={v.notes} onChange={set('notes')} /></Field>
+      </>)}
     </FormModal>
   );
 }

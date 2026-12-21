@@ -1,13 +1,14 @@
 import React, { useState } from 'react';
 import { api } from '../api.js';
-import { money, date, hhmm } from '../format.js';
-import { Confirm, Loading, useLoad } from '../ui.jsx';
-import { ProjectForm } from '../forms.jsx';
+import { money, date, hhmm, taskStatusLabel } from '../format.js';
+import { Confirm, Loading, useLoad, useToast } from '../ui.jsx';
+import { ProjectForm, TaskForm } from '../forms.jsx';
 import { ProjectStatus } from './Projects.jsx';
 
 const TABS = [
   { id: 'general', label: 'General information' },
   { id: 'services', label: 'Services' },
+  { id: 'tasks', label: 'Tasks' },
   { id: 'instructions', label: 'Instructions' },
 ];
 
@@ -19,6 +20,7 @@ export default function ProjectDetail({ id }) {
   const { data: p, error, reload } = useLoad('projects/' + id);
   const [tab, setTab] = useState('general');
   const [modal, setModal] = useState(null);
+  const toast = useToast();
 
   if (!p) return (<><a className="back" href="#/projects">← All projects</a><Loading error={error} onRetry={reload} /></>);
 
@@ -43,7 +45,9 @@ export default function ProjectDetail({ id }) {
 
       <div className="tabs" role="tablist">
         {TABS.map((t) => (
-          <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
+          <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
+            {t.label}{t.id === 'tasks' && p.tasks.length > 0 && <span className="count">{p.tasks.filter((x) => x.status === 'done').length}/{p.tasks.filter((x) => x.status !== 'cancelled').length}</span>}
+          </button>
         ))}
       </div>
 
@@ -97,11 +101,52 @@ export default function ProjectDetail({ id }) {
           )
         )}
 
+        {tab === 'tasks' && (
+          <>
+            <div className="card-head">
+              <p className="muted small">Due times are in {p.time_zone.replace(/_/g, ' ')}.</p>
+              {p.can_edit && <button className="btn small" onClick={() => setModal({ kind: 'task' })}>Add task</button>}
+            </div>
+            {p.tasks.length === 0 ? <p className="muted">No tasks yet. Add one for each step, such as translation, editing and DTP.</p> : (
+              <div className="scroll">
+                <table className="stack tasks">
+                  <thead><tr><th>Done</th><th>Task</th><th>Language pair</th><th>Assigned to</th><th>Due</th><th>Status</th><th></th></tr></thead>
+                  <tbody>
+                    {p.tasks.map((t) => (
+                      <tr key={t.id} className={t.status === 'done' || t.status === 'cancelled' ? 'is-done' : ''}>
+                        <td data-l="Done">
+                          <input type="checkbox" aria-label={'Mark ' + t.task_type + ' done'} checked={t.status === 'done'} disabled={!p.can_edit || t.status === 'cancelled'}
+                            onChange={async (e) => {
+                              try { await api('tasks/' + t.id, { method: 'PATCH', body: { status: e.target.checked ? 'done' : 'todo' } }); reload(); }
+                              catch (err) { toast(err.message, 'bad'); }
+                            }} />
+                        </td>
+                        <td data-l="Task"><b>{t.task_type}</b>{t.notes && <small className="block muted">{t.notes}</small>}</td>
+                        <td data-l="Language pair">{t.source_lang ? `${t.source_lang} → ${t.target_lang}` : <span className="muted">—</span>}</td>
+                        <td data-l="Assigned to">{t.assignee_user_name || t.assignee_name || <span className="muted">Not assigned</span>}{t.assignee_name && <small className="block muted">External</small>}</td>
+                        <td data-l="Due">{t.due_date ? <span className={t.overdue ? 'late' : ''}>{date(t.due_date)}{t.due_time ? ' ' + hhmm(t.due_time) : ''}</span> : <span className="muted">—</span>}</td>
+                        <td data-l="Status">{t.overdue ? <span className="badge ps-overdue">Overdue</span> : <span className={'badge ts-' + t.status}>{taskStatusLabel(t.status)}</span>}</td>
+                        <td className="row-actions">{p.can_edit && <>
+                          <button className="link" onClick={() => setModal({ kind: 'task', item: t })}>Edit</button>
+                          <button className="link danger-text" onClick={() => setModal({ kind: 'delTask', item: t })}>Delete</button>
+                        </>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
+
         {tab === 'instructions' && (
           p.instructions ? <div className="instructions">{p.instructions}</div> : <p className="muted">No instructions yet.</p>
         )}
       </section>
 
+      {modal?.kind === 'task' && <TaskForm task={modal.item} project={p} onClose={() => setModal(null)} onSaved={reload} />}
+      {modal?.kind === 'delTask' && <Confirm title="Delete task?" text={`“${modal.item.task_type}” will be removed from this project.`}
+        onClose={() => setModal(null)} onConfirm={async () => { await api('tasks/' + modal.item.id, { method: 'DELETE' }); reload(); }} />}
       {modal === 'edit' && <ProjectForm project={p} onClose={() => setModal(null)} onSaved={reload} />}
       {modal === 'delete' && <Confirm title={`Delete project #${p.project_no}?`} text="The project, its services and instructions will be removed. This can't be undone."
         onClose={() => setModal(null)} onConfirm={async () => { await api('projects/' + p.id, { method: 'DELETE' }); location.hash = '#/clients/' + p.client_id; }} />}

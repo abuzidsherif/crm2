@@ -96,3 +96,11 @@ export function timeZones() {
 }
 export const hhmm = (t) => (t ? String(t).slice(0, 5) : '');
 export const projectRef = (p) => '#' + p.project_no;
+
+export const TASK_STATUSES = [
+  { id: 'todo', label: 'To do' },
+  { id: 'in_progress', label: 'In progress' },
+  { id: 'done', label: 'Done' },
+  { id: 'cancelled', label: 'Cancelled' },
+];
+export const taskStatusLabel = (id) => TASK_STATUSES.find((s) => s.id === id)?.label ?? id;

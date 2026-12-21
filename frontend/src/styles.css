@@ -280,3 +280,13 @@ h1 .badge { font-size: 14px; vertical-align: middle; margin-left: 6px; }
 .line .x { margin: 0; }
 @media (max-width: 720px) { .line { grid-template-columns: repeat(2, minmax(0, 1fr)); } .line .x { justify-self: end; } }
 .totals { margin: 4px 0 12px; font-size: 16px; }
+
+/* ---------- Tasks ---------- */
+.tabs .count { margin-left: 6px; background: var(--soft); border-radius: 999px; padding: 0 7px; font-size: 12px; color: var(--mute); }
+.badge.ts-todo { background: var(--soft); }
+.badge.ts-in_progress { background: color-mix(in srgb, #0284c7 15%, transparent); color: color-mix(in srgb, #0284c7 80%, var(--ink)); }
+.badge.ts-done { background: color-mix(in srgb, #16a34a 15%, transparent); color: color-mix(in srgb, #16a34a 80%, var(--ink)); }
+.badge.ts-cancelled { color: var(--mute); }
+.tasks input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: var(--st-won); cursor: pointer; }
+.tasks tr.is-done td:not(:first-child):not(.row-actions) { opacity: .6; }
+.tasks tr.is-done b { text-decoration: line-through; }

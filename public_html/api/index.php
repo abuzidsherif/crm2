@@ -24,6 +24,7 @@ require __DIR__ . '/lib/users.php';
 require __DIR__ . '/lib/clients.php';
 require __DIR__ . '/lib/deals.php';
 require __DIR__ . '/lib/projects.php';
+require __DIR__ . '/lib/tasks.php';
 require __DIR__ . '/lib/dashboard.php';
 
 db(); // connects and applies any new database migrations first
@@ -65,6 +66,10 @@ $routes = [
     'GET projects/:id'    => fn() => projects_get($id),
     'PATCH projects/:id'  => fn() => projects_update($id),
     'DELETE projects/:id' => fn() => projects_delete($id),
+
+    'POST tasks'          => fn() => tasks_create(),
+    'PATCH tasks/:id'     => fn() => tasks_update($id),
+    'DELETE tasks/:id'    => fn() => tasks_delete($id),
 
     'GET dashboard'       => fn() => dashboard(),
 ];
