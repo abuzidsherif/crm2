@@ -23,6 +23,8 @@ import { Documents } from './pages/Files.jsx';
 import Bell from './pages/Notifications.jsx';
 import Cases, { CaseDetail } from './pages/Cases.jsx';
 import Portal from './pages/Portal.jsx';
+import Expenses, { ExpenseDetail } from './pages/Expenses.jsx';
+import HR, { EmployeeDetail, PayslipView, hrVisible } from './pages/HR.jsx';
 
 /* Routes live in the URL hash (#/clients/12) so the app works on any host without server rewrites. */
 function useRoute() {
@@ -46,6 +48,8 @@ const NAV = [
   { id: 'cases', mod: 'cases', label: 'Cases', icon: 'M12 2 1 21h22zm1 15h-2v-2h2zm0-4h-2V9h2z' },
   { id: 'vendors', mod: 'vendors', label: 'Vendors', icon: 'M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-3 0-8 1.5-8 4.5V21h16v-2.5c0-3-5-4.5-8-4.5zm7-6h4v2h-4zm0 4h4v2h-4z' },
   { id: 'invoices', mod: ['invoices', 'vendor_invoices'], label: 'Invoices', icon: 'M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5zM8 12h8v2H8zm0 4h8v2H8zm0-8h4v2H8z' },
+  { id: 'expenses', mod: 'expenses', label: 'Expenses', icon: 'M21 7H3V5h18zm0 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9zm-5 4a2 2 0 1 0 2 2 2 2 0 0 0-2-2z' },
+  { id: 'hr', show: hrVisible, label: 'HR', icon: 'M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-7 9v-2c0-2.8 4.7-4 7-4s7 1.2 7 4v2zM18 4h4v2h-4zm0 4h4v2h-4z' },
   { id: 'documents', label: 'Company docs', icon: 'M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5z' },
   { id: 'lists', label: 'Lists', perm: 'lists', icon: 'M4 6h2v2H4zm4 0h12v2H8zm-4 5h2v2H4zm4 0h12v2H8zm-4 5h2v2H4zm4 0h12v2H8z' },
   { id: 'settings', label: 'Settings', perm: 'settings', icon: 'M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 16.5 12 3.5 3.5 0 0 1 13 15.5z' },
@@ -132,7 +136,7 @@ function App({ route }) {
   const perms = user.perms || [];
   // As in the old system: a module shows in the menu if the role can view or create its records.
   const modOk = (n) => !n.mod || [].concat(n.mod).some((m) => allow(user, m, 'view') || allow(user, m, 'create'));
-  const allowed = (n) => (!n.admin || isAdmin) && (!n.perm || isAdmin || perms.includes(n.perm)) && modOk(n);
+  const allowed = (n) => (!n.admin || isAdmin) && (!n.perm || isAdmin || perms.includes(n.perm)) && modOk(n) && (!n.show || n.show(user));
   const navItem = NAV.find((n) => n.id === page);
   if (navItem && !allowed(navItem)) page = 'dashboard';
 
@@ -157,6 +161,11 @@ function App({ route }) {
   else if (page === 'cases' && id) body = <CaseDetail id={Number(id)} key={id} />;
   else if (page === 'cases') body = <Cases />;
   else if (page === 'settings') body = <Settings tab={id} key={id} />;
+  else if (page === 'expenses' && id) body = <ExpenseDetail id={Number(id)} key={id} />;
+  else if (page === 'expenses') body = <Expenses />;
+  else if (page === 'hr') body = <HR tab={id} key={id} />;
+  else if (page === 'employees' && id) body = <EmployeeDetail id={Number(id)} key={id} />;
+  else if (page === 'payslips' && id) body = <PayslipView id={Number(id)} key={id} />;
   else if (page === 'documents') body = (
     <>
       <header className="page-head"><div><h1>Company documents</h1><p className="muted">Templates, policies, certificates and other files for the whole team.</p></div></header>

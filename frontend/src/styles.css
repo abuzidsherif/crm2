@@ -653,3 +653,40 @@ table.perm-matrix td input[type=checkbox] { width: 20px; height: 20px; min-heigh
   .share-list li { grid-template-columns: 1fr auto; }
   .share-list li > div { grid-column: 1 / -1; }
 }
+
+/* Expenses and HR */
+.badge.xs-submitted { background: color-mix(in srgb, #d97706 16%, transparent); color: color-mix(in srgb, #d97706 80%, var(--ink)); }
+.badge.xs-approved { background: var(--acc-soft); color: var(--acc); }
+.badge.xs-rejected { background: color-mix(in srgb, var(--danger) 15%, transparent); color: var(--danger); }
+.badge.xs-paid { background: color-mix(in srgb, #16a34a 15%, transparent); color: color-mix(in srgb, #16a34a 80%, var(--ink)); }
+.badge.es-active { background: color-mix(in srgb, #16a34a 15%, transparent); color: color-mix(in srgb, #16a34a 80%, var(--ink)); }
+.badge.es-on_leave { background: color-mix(in srgb, #d97706 16%, transparent); color: color-mix(in srgb, #d97706 80%, var(--ink)); }
+.badge.es-left { color: var(--mute); }
+.banner { border-radius: 12px; padding: 12px 16px; margin-bottom: 18px; border: 1px solid var(--line); background: var(--soft); }
+.banner.warn { border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); background: color-mix(in srgb, var(--danger) 8%, var(--card)); }
+.card-head.pad, p.pad { padding: 14px 18px 0; }
+.card-head .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.check-cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0 12px; }
+.month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; max-width: 560px; }
+.mg-head { font-size: 12px; color: var(--mute); text-align: center; padding: 2px 0; }
+.mg-day { border: 1px solid var(--line); border-radius: 8px; min-height: 46px; padding: 4px 6px; display: flex; flex-direction: column; justify-content: space-between; font-size: 12px; color: var(--mute); }
+.mg-day b { font-size: 14px; color: var(--ink); align-self: flex-end; }
+.mg-day.is-today { outline: 2px solid var(--acc); outline-offset: -1px; }
+.at-present, .mg-day.at-present { background: color-mix(in srgb, #16a34a 14%, var(--card)); }
+.at-remote, .mg-day.at-remote { background: color-mix(in srgb, #0284c7 14%, var(--card)); }
+.at-half_day, .mg-day.at-half_day { background: color-mix(in srgb, #0284c7 8%, var(--card)); }
+.at-absent, .mg-day.at-absent { background: color-mix(in srgb, var(--danger) 14%, var(--card)); }
+.at-leave, .mg-day.at-leave { background: color-mix(in srgb, #7c3aed 13%, var(--card)); }
+.at-sick, .mg-day.at-sick { background: color-mix(in srgb, #d97706 16%, var(--card)); }
+.at-holiday, .mg-day.at-holiday { background: var(--soft); }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 10px 0 0; }
+.legend .lg { border-radius: 6px; padding: 1px 8px; }
+table.attendance input.hours { width: 70px; }
+table.attendance tr.changed td:first-child { box-shadow: inset 3px 0 0 var(--acc); }
+.att-select { min-width: 140px; }
+.line-row { display: grid; grid-template-columns: 160px 1fr 120px 44px; gap: 8px; align-items: center; margin-bottom: 8px; }
+.payslip .paper-lines th:last-child, .payslip .paper-lines td:last-child { text-align: right; }
+@media (max-width: 640px) {
+  .line-row { grid-template-columns: 1fr 1fr; }
+  .mg-day { min-height: 38px; padding: 3px; }
+}

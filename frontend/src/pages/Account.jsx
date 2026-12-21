@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { api } from '../api.js';
 import { useSession } from '../session.js';
 import { useToast } from '../ui.jsx';
+import { MyHR } from './HR.jsx';
 
 export default function Account() {
   const { user, signOut } = useSession();
@@ -20,6 +21,8 @@ export default function Account() {
         </div>
         <div className="tools"><button className="btn ghost" onClick={signOut}>Sign out</button></div>
       </header>
+
+      <MyHR />
 
       <form className="card narrow" onSubmit={async (e) => {
         e.preventDefault();

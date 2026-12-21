@@ -7,6 +7,7 @@ export function useLoad(path, deps = []) {
   const seq = useRef(0);
   const reload = useCallback(async () => {
     const n = ++seq.current;
+    if (!path) { setState({ data: null, error: null, loading: false }); return; }
     setState((s) => ({ ...s, loading: true, error: null }));
     try {
       const data = await api(path);
