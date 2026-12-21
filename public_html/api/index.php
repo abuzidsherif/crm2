@@ -67,6 +67,7 @@ $routes = [
     'PATCH projects/:id'  => fn() => projects_update($id),
     'DELETE projects/:id' => fn() => projects_delete($id),
 
+    'GET tasks'           => fn() => tasks_list(),
     'POST tasks'          => fn() => tasks_create(),
     'PATCH tasks/:id'     => fn() => tasks_update($id),
     'DELETE tasks/:id'    => fn() => tasks_delete($id),

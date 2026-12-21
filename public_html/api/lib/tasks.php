@@ -63,12 +63,57 @@ function task_fields(array $in, bool $partial): array
     return $out;
 }
 
-function visible_task(int $id): array
+/** Whether the current user may fully edit this task's project (client owner or admin). */
+function can_edit_task_project(array $t): bool
+{
+    $owner = q('SELECT c.owner_id FROM projects p JOIN clients c ON c.id = p.client_id WHERE p.id = ?', [$t['project_id']])->fetchColumn();
+    return is_admin() || (int) $owner === current_user()['id'];
+}
+
+/** The assignee and the project's manager may update a task's status even when the client isn't theirs. */
+function is_task_helper(array $t): bool
+{
+    $me = current_user()['id'];
+    if ((int) $t['assignee_user_id'] === $me) return true;
+    return (int) q('SELECT manager_id FROM projects WHERE id = ?', [$t['project_id']])->fetchColumn() === $me;
+}
+
+function visible_task(int $id, bool $statusOnly = false): array
 {
     $t = q('SELECT * FROM project_tasks WHERE id = ?', [$id])->fetch();
     if (!$t) json_fail('Task not found.', 404);
-    visible_project((int) $t['project_id'], true);
-    return $t;
+    if (can_edit_task_project($t)) return $t;
+    if ($statusOnly && is_task_helper($t)) return $t;
+    json_fail('Task not found.', 404);
+}
+
+/** Every task the user can see, across projects, for the Tasks page. */
+function tasks_list(): void
+{
+    $u = require_login();
+    $args = [];
+    $where = '';
+    if (!sees_all()) {
+        $where = 'WHERE (c.owner_id = ? OR t.assignee_user_id = ? OR p.manager_id = ?)';
+        $args = [$u['id'], $u['id'], $u['id']];
+    }
+    $rows = q("SELECT t.*, u.name AS assignee_user_name, p.project_no, p.title AS project_title, p.time_zone,
+                      p.manager_id, m.name AS manager_name, p.client_id, c.name AS client_name, c.owner_id
+                 FROM project_tasks t
+                 JOIN projects p ON p.id = t.project_id
+                 JOIN clients c ON c.id = p.client_id
+                 LEFT JOIN users u ON u.id = t.assignee_user_id
+                 LEFT JOIN users m ON m.id = p.manager_id
+                 $where
+                ORDER BY t.due_date IS NULL, t.due_date, t.due_time, t.id DESC
+                LIMIT 5000", $args)->fetchAll();
+    foreach ($rows as &$t) {
+        $t['overdue']  = task_overdue($t, $t['time_zone']);
+        $t['can_edit'] = is_admin() || (int) $t['owner_id'] === $u['id'];
+        $t['can_set_status'] = $t['can_edit'] || (int) $t['assignee_user_id'] === $u['id'] || (int) $t['manager_id'] === $u['id'];
+        unset($t['owner_id']);
+    }
+    json_out($rows);
 }
 
 function tasks_create(): void
@@ -90,8 +135,10 @@ function tasks_create(): void
 function tasks_update(int $id): void
 {
     require_login();
-    $t = visible_task($id);
-    $f = task_fields(body(), true);
+    $in = body();
+    $statusOnly = array_keys($in) === ['status'];
+    $t = visible_task($id, $statusOnly);
+    $f = task_fields($in, true);
     if (isset($f['status']) && $f['status'] !== $t['status']) {
         $f['completed_at'] = $f['status'] === 'done' ? date('Y-m-d H:i:s') : null;
     }

@@ -290,3 +290,6 @@ h1 .badge { font-size: 14px; vertical-align: middle; margin-left: 6px; }
 .tasks input[type=checkbox] { width: 22px; height: 22px; min-height: 0; accent-color: var(--st-won); cursor: pointer; }
 .tasks tr.is-done td:not(:first-child):not(.row-actions) { opacity: .6; }
 .tasks tr.is-done b { text-decoration: line-through; }
+.status-select { width: auto; min-width: 130px; min-height: 36px; padding: 4px 8px; font-size: 14px; }
+.status-select.overdue { border-color: var(--danger); }
+.link.late { color: var(--danger); }

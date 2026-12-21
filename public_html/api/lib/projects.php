@@ -47,10 +47,19 @@ function project_row(array $p): array
     return $p;
 }
 
+/** Read access for the project's manager and for anyone with a task on it, even when the client isn't theirs. */
+function works_on_project(array $p): bool
+{
+    $me = current_user()['id'];
+    if ((int) $p['manager_id'] === $me) return true;
+    return (bool) q('SELECT 1 FROM project_tasks WHERE project_id = ? AND assignee_user_id = ? LIMIT 1', [$p['id'], $me])->fetch();
+}
+
 function visible_project(int $id, bool $forWrite): array
 {
     $p = q('SELECT * FROM projects WHERE id = ?', [$id])->fetch();
     if (!$p) json_fail('Project not found.', 404);
+    if (!$forWrite && works_on_project($p)) return $p;
     visible_client((int) $p['client_id'], $forWrite);
     return $p;
 }
@@ -182,7 +191,10 @@ function projects_list(): void
     $u = require_login();
     $where = [];
     $args = [];
-    if (!sees_all()) { $where[] = 'c.owner_id = ?'; $args[] = $u['id']; }
+    if (!sees_all()) {
+        $where[] = '(c.owner_id = ? OR p.manager_id = ? OR EXISTS (SELECT 1 FROM project_tasks t WHERE t.project_id = p.id AND t.assignee_user_id = ?))';
+        array_push($args, $u['id'], $u['id'], $u['id']);
+    }
     if (!empty($_GET['client']) && ctype_digit((string) $_GET['client'])) { $where[] = 'p.client_id = ?'; $args[] = (int) $_GET['client']; }
     if (!empty($_GET['owner']) && ctype_digit((string) $_GET['owner'])) { $where[] = 'c.owner_id = ?'; $args[] = (int) $_GET['owner']; }
     $sql = project_select() . ($where ? ' WHERE ' . implode(' AND ', $where) : '')

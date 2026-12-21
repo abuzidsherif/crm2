@@ -4,6 +4,7 @@ import { money, date, hhmm, taskStatusLabel } from '../format.js';
 import { Confirm, Loading, useLoad, useToast } from '../ui.jsx';
 import { ProjectForm, TaskForm } from '../forms.jsx';
 import { ProjectStatus } from './Projects.jsx';
+import { useSession } from '../session.js';
 
 const TABS = [
   { id: 'general', label: 'General information' },
@@ -21,6 +22,7 @@ export default function ProjectDetail({ id }) {
   const [tab, setTab] = useState('general');
   const [modal, setModal] = useState(null);
   const toast = useToast();
+  const { user } = useSession();
 
   if (!p) return (<><a className="back" href="#/projects">← All projects</a><Loading error={error} onRetry={reload} /></>);
 
@@ -115,7 +117,7 @@ export default function ProjectDetail({ id }) {
                     {p.tasks.map((t) => (
                       <tr key={t.id} className={t.status === 'done' || t.status === 'cancelled' ? 'is-done' : ''}>
                         <td data-l="Done">
-                          <input type="checkbox" aria-label={'Mark ' + t.task_type + ' done'} checked={t.status === 'done'} disabled={!p.can_edit || t.status === 'cancelled'}
+                          <input type="checkbox" aria-label={'Mark ' + t.task_type + ' done'} checked={t.status === 'done'} disabled={!(p.can_edit || t.assignee_user_id === user.id || p.manager_id === user.id) || t.status === 'cancelled'}
                             onChange={async (e) => {
                               try { await api('tasks/' + t.id, { method: 'PATCH', body: { status: e.target.checked ? 'done' : 'todo' } }); reload(); }
                               catch (err) { toast(err.message, 'bad'); }
