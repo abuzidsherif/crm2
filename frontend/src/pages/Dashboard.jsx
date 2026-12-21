@@ -19,7 +19,7 @@ export default function Dashboard() {
   const openCount = d.stages.reduce((a, s) => a + Number(s.cnt), 0);
   const maxStage = Math.max(1, ...OPEN_STAGES.map((s) => Number(byStage[s.id]?.total || 0)));
 
-  // Last 12 months, oldest first, with zero for months without purchases.
+  // Last 12 months, oldest first, with zero for months without projects.
   const months = [];
   const start = parseDate(d.monthsFrom);
   for (let i = 0; i < 12; i++) {
@@ -52,7 +52,7 @@ export default function Dashboard() {
         <div className="kpi"><span>Open pipeline</span><b>{money(openTotal, true)}</b><small>{openCount} open deal{openCount === 1 ? '' : 's'}</small></div>
         <div className="kpi accent"><span>Won this month</span><b>{money(d.wonMonth.total, true)}</b><small>{d.wonMonth.cnt} deal{+d.wonMonth.cnt === 1 ? '' : 's'}</small></div>
         <div className="kpi"><span>Win rate, last 90 days</span><b>{d.winRate === null ? '—' : d.winRate + '%'}</b><small>won vs. lost deals</small></div>
-        <div className="kpi"><span>Purchases, last 12 months</span><b>{money(yearTotal, true)}</b><small>from client purchase history</small></div>
+        <div className="kpi"><span>Projects, last 12 months</span><b>{money(yearTotal, true)}</b><small>total project value</small></div>
       </section>
 
       <div className="cols">
@@ -74,8 +74,8 @@ export default function Dashboard() {
         </section>
 
         <section className="card">
-          <h2>Purchases per month</h2>
-          <div className="months" role="img" aria-label="Purchase totals for the last 12 months">
+          <h2>Project value per month</h2>
+          <div className="months" role="img" aria-label="Project value for the last 12 months">
             {months.map((m) => (
               <div className="month" key={m.ym} title={`${m.label}: ${money(m.total)}`}>
                 <span className="mval">{m.total ? moneyShort(m.total) : ''}</span>
@@ -109,13 +109,13 @@ export default function Dashboard() {
 
         <section className="card">
           <h2>Top clients, last 12 months</h2>
-          {d.top.length === 0 ? <p className="muted">No purchases recorded yet.</p> : (
+          {d.top.length === 0 ? <p className="muted">No projects recorded yet.</p> : (
             <ul className="list">
               {d.top.map((c) => (
                 <li key={c.id}>
                   <a href={'#/clients/' + c.id}>
                     <span><b>{c.name}</b><small>{c.company || '—'}</small></span>
-                    <span className="right"><b>{money(c.total)}</b><small>{c.cnt} purchase{+c.cnt === 1 ? '' : 's'}</small></span>
+                    <span className="right"><b>{money(c.total)}</b><small>{c.cnt} project{+c.cnt === 1 ? '' : 's'}</small></span>
                   </a>
                 </li>
               ))}

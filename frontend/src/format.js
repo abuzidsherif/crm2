@@ -17,16 +17,18 @@ export function moneyShort(v) {
   catch { return money(v); }
 }
 
-export function money(v, compact = false) {
+export const mainCurrency = () => currency;
+
+export function money(v, compact = false, cur = currency) {
   const n = Number(v) || 0;
   try {
     return new Intl.NumberFormat(undefined, {
-      style: 'currency', currency,
+      style: 'currency', currency: cur || currency,
       maximumFractionDigits: compact || Number.isInteger(n) ? 0 : 2,
       notation: compact && Math.abs(n) >= 100000 ? 'compact' : 'standard',
     }).format(n);
   } catch {
-    return currency + ' ' + n.toFixed(2);
+    return (cur || currency) + ' ' + n.toFixed(2);
   }
 }
 
@@ -69,3 +71,28 @@ export const LANGUAGES = ['Arabic', 'Bengali', 'Bulgarian', 'Chinese (Simplified
 /** Stored as one URL per line. */
 export const websiteList = (s) => (s ? String(s).split('\n').filter(Boolean) : []);
 export const websiteLabel = (url) => url.replace(/^https?:\/\//i, '').replace(/\/$/, '');
+
+export const PROJECT_STATUSES = [
+  { id: 'new', label: 'New' },
+  { id: 'in_progress', label: 'In progress' },
+  { id: 'on_hold', label: 'On hold' },
+  { id: 'delivered', label: 'Delivered' },
+  { id: 'completed', label: 'Completed' },
+  { id: 'cancelled', label: 'Cancelled' },
+];
+export const projectStatusLabel = (id) => PROJECT_STATUSES.find((s) => s.id === id)?.label ?? id;
+
+// Suggestions only: any value can be typed.
+export const SERVICES = ['Translation', 'Editing', 'Proofreading', 'Translation + Editing', 'MTPE', 'Review', 'DTP', 'Transcription',
+  'Subtitling', 'Voice-over', 'Interpreting', 'Localization', 'LQA', 'Certified translation', 'Project management'];
+export const PRICE_UNITS = ['Word', 'New word', 'Character', 'Page', 'Line', 'Hour', 'Minute', 'Day', 'Project'];
+export const INDUSTRIES = ['General', 'Medical', 'Pharmaceutical', 'Clinical trials', 'Medical devices', 'Legal', 'Financial',
+  'Technical', 'IT / Software', 'Marketing', 'Life sciences', 'Automotive', 'Energy', 'Government', 'E-learning', 'Gaming'];
+
+export const localTimeZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch { return 'UTC'; } };
+export function timeZones() {
+  try { const z = Intl.supportedValuesOf('timeZone'); return z.includes('UTC') ? z : ['UTC', ...z]; }
+  catch { return ['UTC', localTimeZone()]; }
+}
+export const hhmm = (t) => (t ? String(t).slice(0, 5) : '');
+export const projectRef = (p) => '#' + p.project_no;

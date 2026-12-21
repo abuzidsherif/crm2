@@ -23,7 +23,7 @@ require __DIR__ . '/lib/auth.php';
 require __DIR__ . '/lib/users.php';
 require __DIR__ . '/lib/clients.php';
 require __DIR__ . '/lib/deals.php';
-require __DIR__ . '/lib/purchases.php';
+require __DIR__ . '/lib/projects.php';
 require __DIR__ . '/lib/dashboard.php';
 
 db(); // connects and applies any new database migrations first
@@ -60,9 +60,11 @@ $routes = [
     'PATCH deals/:id'     => fn() => deals_update($id),
     'DELETE deals/:id'    => fn() => deals_delete($id),
 
-    'POST purchases'      => fn() => purchases_create(),
-    'PATCH purchases/:id' => fn() => purchases_update($id),
-    'DELETE purchases/:id'=> fn() => purchases_delete($id),
+    'GET projects'        => fn() => projects_list(),
+    'POST projects'       => fn() => projects_create(),
+    'GET projects/:id'    => fn() => projects_get($id),
+    'PATCH projects/:id'  => fn() => projects_update($id),
+    'DELETE projects/:id' => fn() => projects_delete($id),
 
     'GET dashboard'       => fn() => dashboard(),
 ];

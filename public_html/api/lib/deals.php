@@ -19,12 +19,10 @@ function stage_field(array $in): string
     return $s;
 }
 
-/** When a deal is won, record it in the client's purchase history once. */
+/** When a deal is won, it becomes a project for the client (once). */
 function record_win(array $deal): void
 {
-    if (q('SELECT 1 FROM purchases WHERE deal_id = ?', [$deal['id']])->fetch()) return;
-    q('INSERT INTO purchases (client_id, deal_id, description, amount, purchase_date, created_by) VALUES (?, ?, ?, ?, CURDATE(), ?)',
-        [$deal['client_id'], $deal['id'], $deal['title'], $deal['value'], current_user()['id']]);
+    project_from_won_deal($deal);
 }
 
 function deals_list(): void
@@ -95,9 +93,9 @@ function deals_update(int $id): void
     if (($f['stage'] ?? null) === 'won' && $d['stage'] !== 'won') record_win($new);
     db()->commit();
 
-    // Tell the page whether a purchase was recorded, so it can say so.
-    $purchase = q('SELECT id FROM purchases WHERE deal_id = ?', [$id])->fetchColumn();
-    json_out(['ok' => true, 'purchase_id' => $purchase ? (int) $purchase : null]);
+    // Tell the page whether a project was created from this deal, so it can link to it.
+    $project = q('SELECT id FROM projects WHERE deal_id = ?', [$id])->fetchColumn();
+    json_out(['ok' => true, 'project_id' => $project ? (int) $project : null]);
 }
 
 function deals_delete(int $id): void

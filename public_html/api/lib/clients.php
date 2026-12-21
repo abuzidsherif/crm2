@@ -108,12 +108,15 @@ function clients_list(): void
     }
     $sql = 'SELECT c.id, c.name, c.company, c.client_type, c.websites, c.email, c.phone, c.country, c.owner_id, c.created_at,
                    u.name AS owner_name, lp.pairs AS language_pairs,
-                   COALESCE(p.total, 0) AS total_spent, COALESCE(p.cnt, 0) AS purchases, p.last_date AS last_purchase,
+                   COALESCE(p.total, 0) AS total_value, COALESCE(p.cnt, 0) AS projects, p.last_date AS last_project,
                    COALESCE(d.open_cnt, 0) AS open_deals, COALESCE(d.open_value, 0) AS open_value
               FROM clients c
               LEFT JOIN users u ON u.id = c.owner_id
-              LEFT JOIN (SELECT client_id, SUM(amount) total, COUNT(*) cnt, MAX(purchase_date) last_date
-                           FROM purchases GROUP BY client_id) p ON p.client_id = c.id
+              LEFT JOIN (SELECT pr.client_id, SUM(ROUND(COALESCE(s.total, 0) * pr.exchange_rate, 2)) total, COUNT(*) cnt,
+                                MAX(COALESCE(pr.start_date, DATE(pr.created_at))) last_date
+                           FROM projects pr
+                           LEFT JOIN (SELECT project_id, SUM(cost) total FROM project_services GROUP BY project_id) s ON s.project_id = pr.id
+                          WHERE pr.status <> "cancelled" GROUP BY pr.client_id) p ON p.client_id = c.id
               LEFT JOIN (SELECT client_id, COUNT(*) open_cnt, SUM(value) open_value
                            FROM deals WHERE stage NOT IN ("won","lost") GROUP BY client_id) d ON d.client_id = c.id
               LEFT JOIN (SELECT client_id, GROUP_CONCAT(CONCAT(source_lang, CHAR(9), target_lang)
@@ -144,12 +147,9 @@ function clients_get(int $id): void
     $c['language_pairs'] = q('SELECT source_lang AS source, target_lang AS target FROM client_language_pairs
                                WHERE client_id = ? ORDER BY source_lang, target_lang', [$id])->fetchAll();
     $c['deals'] = q('SELECT * FROM deals WHERE client_id = ? ORDER BY FIELD(stage,"lead","contacted","quote_sent","negotiation","won","lost"), updated_at DESC', [$id])->fetchAll();
-    $c['purchases'] = q(
-        'SELECT p.*, u.name AS created_by_name, d.title AS deal_title
-           FROM purchases p
-           LEFT JOIN users u ON u.id = p.created_by
-           LEFT JOIN deals d ON d.id = p.deal_id
-          WHERE p.client_id = ? ORDER BY p.purchase_date DESC, p.id DESC', [$id])->fetchAll();
+    $c['projects'] = array_map('project_row',
+        q(project_select() . ' WHERE p.client_id = ? ORDER BY p.project_no DESC', [$id])->fetchAll());
+    $c['main_currency'] = cfg('currency', 'USD');
     $c['can_edit'] = is_admin() || (int) $c['owner_id'] === current_user()['id'];
     json_out($c);
 }

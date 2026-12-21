@@ -6,8 +6,8 @@ import { ClientForm } from '../forms.jsx';
 
 const SORTS = {
   name: { label: 'Name', fn: (a, b) => a.name.localeCompare(b.name) },
-  spent: { label: 'Total spent', fn: (a, b) => b.total_spent - a.total_spent },
-  recent: { label: 'Last purchase', fn: (a, b) => String(b.last_purchase || '').localeCompare(String(a.last_purchase || '')) },
+  spent: { label: 'Project value', fn: (a, b) => b.total_value - a.total_value },
+  recent: { label: 'Latest project', fn: (a, b) => String(b.last_project || '').localeCompare(String(a.last_project || '')) },
   open: { label: 'Open pipeline', fn: (a, b) => b.open_value - a.open_value },
 };
 
@@ -23,7 +23,7 @@ export default function Clients() {
   const rows = useMemo(() => {
     const s = search.trim().toLowerCase();
     return (data || [])
-      .map((c) => ({ ...c, total_spent: Number(c.total_spent), open_value: Number(c.open_value) }))
+      .map((c) => ({ ...c, total_value: Number(c.total_value), open_value: Number(c.open_value) }))
       .filter((c) => !type || (type === 'none' ? !c.client_type : c.client_type === type))
       .filter((c) => !s || [c.name, c.company, c.email, c.owner_name, c.country, c.websites,
         ...c.language_pairs.flatMap((p) => [p.source, p.target])].some((x) => x && x.toLowerCase().includes(s)))
@@ -71,8 +71,8 @@ export default function Clients() {
                   <th>Language pairs</th>
                   {showOwner && <th>Owner</th>}
                   <th className="num">Open pipeline</th>
-                  <th className="num">Total spent</th>
-                  <th>Last purchase</th>
+                  <th className="num">Project value</th>
+                  <th>Latest project</th>
                 </tr>
               </thead>
               <tbody>
@@ -85,8 +85,8 @@ export default function Clients() {
                       : <span className="muted">—</span>}</td>
                     {showOwner && <td data-l="Owner">{c.owner_name || <span className="muted">Unassigned</span>}</td>}
                     <td data-l="Open pipeline" className="num">{c.open_deals ? <>{money(c.open_value)} <small className="muted">({c.open_deals})</small></> : <span className="muted">—</span>}</td>
-                    <td data-l="Total spent" className="num"><b>{money(c.total_spent)}</b> <small className="muted">({c.purchases})</small></td>
-                    <td data-l="Last purchase">{c.last_purchase ? date(c.last_purchase) : <span className="muted">Never</span>}</td>
+                    <td data-l="Project value" className="num"><b>{money(c.total_value)}</b> <small className="muted">({c.projects})</small></td>
+                    <td data-l="Latest project">{c.last_project ? date(c.last_project) : <span className="muted">None</span>}</td>
                   </tr>
                 ))}
               </tbody>

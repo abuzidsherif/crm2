@@ -35,7 +35,7 @@ export default function Pipeline() {
     setList(list.map((d) => (d.id === deal.id ? { ...d, stage } : d)));
     try {
       const r = await api('deals/' + deal.id, { method: 'PATCH', body: { stage } });
-      if (stage === 'won') toast(r.purchase_id ? `Won! Added to ${deal.client_name}'s purchase history.` : 'Marked as won.');
+      if (stage === 'won') toast(r.project_id ? `Won! Project created for ${deal.client_name}.` : 'Marked as won.');
       reload();
     } catch (e) {
       setList(before);
@@ -126,7 +126,7 @@ export default function Pipeline() {
           deal={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
           onSaved={(v, old, r) => {
-            if (v.stage === 'won' && old?.stage !== 'won') toast('Won! Added to the client\'s purchase history.');
+            if (v.stage === 'won' && old?.stage !== 'won') toast('Won! A project was created for this client.');
             reload();
           }}
         />

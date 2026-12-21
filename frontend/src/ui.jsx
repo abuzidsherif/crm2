@@ -51,7 +51,7 @@ export function ToastProvider({ children }) {
 }
 
 /* ---------- Modal ---------- */
-export function Modal({ title, onClose, children, wide }) {
+export function Modal({ title, onClose, children, wide, xwide }) {
   const ref = useRef(null);
   useEffect(() => {
     const prev = document.activeElement;
@@ -63,7 +63,7 @@ export function Modal({ title, onClose, children, wide }) {
   }, [onClose]);
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={'modal' + (wide ? ' wide' : '')} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
+      <div className={'modal' + (xwide ? ' xwide' : wide ? ' wide' : '')} role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <div className="modal-head">
           <h2>{title}</h2>
           <button className="x" onClick={onClose} aria-label="Close">×</button>
@@ -103,13 +103,13 @@ export function Field({ label, hint, children, full }) {
 }
 
 /** A form inside a modal: handles busy state, server errors and the save/cancel row. */
-export function FormModal({ title, initial, onSubmit, onClose, submitLabel = 'Save', children, wide }) {
+export function FormModal({ title, initial, onSubmit, onClose, submitLabel = 'Save', children, wide, xwide }) {
   const [v, setV] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const set = (k) => (e) => setV((o) => ({ ...o, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }));
   return (
-    <Modal title={title} onClose={onClose} wide={wide}>
+    <Modal title={title} onClose={onClose} wide={wide} xwide={xwide}>
       <form onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true); setError('');

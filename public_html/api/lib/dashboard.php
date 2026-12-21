@@ -26,13 +26,18 @@ function dashboard(): void
                WHERE d.stage = 'won' AND d.closed_at >= (NOW() - INTERVAL 90 DAY) $scope")->fetchColumn();
 
     $from = date('Y-m-01', strtotime('-11 months', strtotime($monthStart)));
-    $monthly = q("SELECT DATE_FORMAT(p.purchase_date, '%Y-%m') ym, COALESCE(SUM(p.amount),0) total
-                    FROM purchases p JOIN clients c ON c.id = p.client_id
-                   WHERE p.purchase_date >= ? $scope GROUP BY ym ORDER BY ym", [$from])->fetchAll();
+    // Project value in the main currency, by starting date (or creation date), cancelled projects excluded.
+    $pv = "(SELECT pr.id, pr.client_id, COALESCE(pr.start_date, DATE(pr.created_at)) d,
+                   ROUND(COALESCE(SUM(s.cost), 0) * pr.exchange_rate, 2) v
+              FROM projects pr LEFT JOIN project_services s ON s.project_id = pr.id
+             WHERE pr.status <> 'cancelled' GROUP BY pr.id)";
+    $monthly = q("SELECT DATE_FORMAT(p.d, '%Y-%m') ym, COALESCE(SUM(p.v),0) total
+                    FROM $pv p JOIN clients c ON c.id = p.client_id
+                   WHERE p.d >= ? $scope GROUP BY ym ORDER BY ym", [$from])->fetchAll();
 
-    $top = q("SELECT c.id, c.name, c.company, SUM(p.amount) total, COUNT(*) cnt
-                FROM purchases p JOIN clients c ON c.id = p.client_id
-               WHERE p.purchase_date >= (CURDATE() - INTERVAL 12 MONTH) $scope
+    $top = q("SELECT c.id, c.name, c.company, SUM(p.v) total, COUNT(*) cnt
+                FROM $pv p JOIN clients c ON c.id = p.client_id
+               WHERE p.d >= (CURDATE() - INTERVAL 12 MONTH) $scope
                GROUP BY c.id, c.name, c.company ORDER BY total DESC LIMIT 5")->fetchAll();
 
     $dueSoon = q("SELECT d.id, d.title, d.value, d.stage, d.expected_close, c.id client_id, c.name client_name

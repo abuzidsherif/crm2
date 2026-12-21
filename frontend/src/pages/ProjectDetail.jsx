@@ -1,0 +1,110 @@
+import React, { useState } from 'react';
+import { api } from '../api.js';
+import { money, date, hhmm } from '../format.js';
+import { Confirm, Loading, useLoad } from '../ui.jsx';
+import { ProjectForm } from '../forms.jsx';
+import { ProjectStatus } from './Projects.jsx';
+
+const TABS = [
+  { id: 'general', label: 'General information' },
+  { id: 'services', label: 'Services' },
+  { id: 'instructions', label: 'Instructions' },
+];
+
+function Info({ label, children }) {
+  return <div className="info-item"><dt>{label}</dt><dd>{children || <span className="muted">—</span>}</dd></div>;
+}
+
+export default function ProjectDetail({ id }) {
+  const { data: p, error, reload } = useLoad('projects/' + id);
+  const [tab, setTab] = useState('general');
+  const [modal, setModal] = useState(null);
+
+  if (!p) return (<><a className="back" href="#/projects">← All projects</a><Loading error={error} onRetry={reload} /></>);
+
+  const foreign = p.currency !== p.main_currency;
+  const num = (v, d = 2) => Number(v).toLocaleString(undefined, { maximumFractionDigits: d });
+
+  return (
+    <>
+      <a className="back" href="#/projects">← All projects</a>
+      <header className="page-head">
+        <div>
+          <h1>Project #{p.project_no}{p.title ? ' · ' + p.title : ''} <ProjectStatus p={p} /></h1>
+          <p className="muted"><a href={'#/clients/' + p.client_id}>{p.client_name}</a>{p.client_company ? ' · ' + p.client_company : ''}{p.purchase_order ? ' · PO ' + p.purchase_order : ''}</p>
+        </div>
+        {p.can_edit && (
+          <div className="tools">
+            <button className="btn" onClick={() => setModal('edit')}>Edit</button>
+            <button className="btn ghost danger-text" onClick={() => setModal('delete')}>Delete</button>
+          </div>
+        )}
+      </header>
+
+      <div className="tabs" role="tablist">
+        {TABS.map((t) => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
+        ))}
+      </div>
+
+      <section className="card tab-body" role="tabpanel">
+        {tab === 'general' && (
+          <>
+            <dl className="info-grid">
+              <Info label="Manager">{p.manager_name}</Info>
+              <Info label="Client"><a href={'#/clients/' + p.client_id}>{p.client_name}</a></Info>
+              <Info label="Client contact">{p.client_contact}</Info>
+              <Info label="Project #">{p.project_no}</Info>
+              <Info label="Status"><ProjectStatus p={p} /></Info>
+              <Info label="Purchase order">{p.purchase_order}</Info>
+              <Info label="Industry">{p.industry}</Info>
+              <Info label="Invoice number">{p.invoice_no}</Info>
+            </dl>
+            <dl className="info-grid four">
+              <Info label="Starting date">{p.start_date && date(p.start_date)}</Info>
+              <Info label="Starting time">{hhmm(p.start_time)}</Info>
+              <Info label="Due date">{p.due_date && date(p.due_date)}</Info>
+              <Info label="Due time">{hhmm(p.due_time)}</Info>
+            </dl>
+            <p className="muted small">Time zone: {p.time_zone.replace(/_/g, ' ')}{p.deal_id ? ' · Created from a won deal' : ''}</p>
+          </>
+        )}
+
+        {tab === 'services' && (
+          p.services.length === 0 ? <p className="muted">No services added yet.</p> : (
+            <div className="scroll">
+              <table className="stack">
+                <thead><tr><th>#</th><th>Language pair</th><th>Service</th><th>Price unit</th><th className="num">Volume</th><th className="num">Rate</th><th className="num">Cost</th></tr></thead>
+                <tbody>
+                  {p.services.map((s, i) => (
+                    <tr key={s.id}>
+                      <td data-l="#">{i + 1}</td>
+                      <td data-l="Language pair">{s.source_lang ? `${s.source_lang} → ${s.target_lang}` : <span className="muted">—</span>}</td>
+                      <td data-l="Service">{s.service}</td>
+                      <td data-l="Price unit">{s.price_unit}</td>
+                      <td data-l="Volume" className="num">{num(s.volume)}</td>
+                      <td data-l="Rate" className="num">{num(s.rate, 4)}</td>
+                      <td data-l="Cost" className="num"><b>{money(s.cost, false, p.currency)}</b></td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr><td colSpan={6}>Total ({p.currency})</td><td className="num"><b>{money(p.total, false, p.currency)}</b></td></tr>
+                  {foreign && <tr><td colSpan={6}>Total in {p.main_currency} <small className="muted">(1 {p.currency} = {num(p.exchange_rate, 6)} {p.main_currency})</small></td><td className="num"><b>{money(p.total_base, false, p.main_currency)}</b></td></tr>}
+                </tfoot>
+              </table>
+            </div>
+          )
+        )}
+
+        {tab === 'instructions' && (
+          p.instructions ? <div className="instructions">{p.instructions}</div> : <p className="muted">No instructions yet.</p>
+        )}
+      </section>
+
+      {modal === 'edit' && <ProjectForm project={p} onClose={() => setModal(null)} onSaved={reload} />}
+      {modal === 'delete' && <Confirm title={`Delete project #${p.project_no}?`} text="The project, its services and instructions will be removed. This can't be undone."
+        onClose={() => setModal(null)} onConfirm={async () => { await api('projects/' + p.id, { method: 'DELETE' }); location.hash = '#/clients/' + p.client_id; }} />}
+    </>
+  );
+}
