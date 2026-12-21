@@ -5,6 +5,7 @@ import { Confirm, Field, FormModal, Loading, Modal, useLoad, useToast } from '..
 import { useSession } from '../session.js';
 import { ExportButton } from '../csv.jsx';
 import { LostReasonForm, Timeline } from './Activities.jsx';
+import { EmailComposer } from './Files.jsx';
 
 const num = (v) => Number(String(v ?? '').replace(/[,\s]/g, '')) || 0;
 const trimNum = (v) => (v === null || v === undefined || v === '' ? '' : String(v).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, ''));
@@ -340,6 +341,7 @@ export function QuoteDetail({ id }) {
         </div>
         <div className="tools">
           <button className="btn ghost" onClick={() => window.print()}>Print / Save as PDF</button>
+          {q.can_edit && <button className="btn ghost" onClick={() => setModal('email')}>Email quote</button>}
           {q.can_edit && <>
             {!closed && <button className="btn ghost" onClick={() => setModal('edit')}>Edit</button>}
             <button className="btn ghost" onClick={copy}>Copy</button>
@@ -414,6 +416,7 @@ export function QuoteDetail({ id }) {
       <div className="no-print"><Timeline type="quote" id={q.id} canAdd={q.can_edit} /></div>
 
       {modal === 'edit' && <QuoteForm quote={q} onClose={() => setModal(null)} onSaved={reload} />}
+      {modal === 'email' && <EmailComposer kind="quote" id={q.id} onClose={() => setModal(null)} onSent={reload} />}
       {modal === 'reject' && <LostReasonForm quote={q} onClose={() => setModal(null)} onSaved={() => { toast(q.status === 'rejected' ? 'Reason saved.' : 'Marked rejected.'); reload(); }} />}
       {modal === 'accept' && <Confirm title={`Accept ${q.quote_no}?`} action="Accept and create project"
         text={`A new project is created for ${q.client_name} with this quote's ${q.lines.length} line${q.lines.length === 1 ? '' : 's'}${q.lead_status !== 'converted' ? ', and the lead becomes a client' : ''}.`}

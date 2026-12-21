@@ -6,6 +6,7 @@ import { VendorForm } from '../forms.jsx';
 import { InvoicesSection } from './Invoices.jsx';
 import { useSession } from '../session.js';
 import { Timeline } from './Activities.jsx';
+import { Documents, EmailComposer } from './Files.jsx';
 
 function Detail({ label, value }) {
   return <><dt>{label}</dt><dd>{value || <span className="muted">—</span>}</dd></>;
@@ -34,6 +35,7 @@ export default function VendorDetail({ id }) {
           <p className="muted">{[vendorTypeLabel(v.vendor_type), v.company && v.company !== v.name && v.company, v.native_language && 'Native ' + v.native_language, v.country].filter(Boolean).join(' · ')}</p>
         </div>
         <div className="tools">
+          <button className="btn ghost" onClick={() => setModal('email')}>Email</button>
           <button className="btn ghost" onClick={() => setModal('edit')}>Edit vendor</button>
           {v.can_delete && <button className="btn ghost danger-text" onClick={() => setModal('delete')}>Delete</button>}
         </div>
@@ -120,8 +122,11 @@ export default function VendorDetail({ id }) {
 
       <Timeline type="vendor" id={v.id} />
 
+      <Documents owner="vendor" id={v.id} hint="CV, NDA, certificates, test results…" />
+
       {user.role === 'admin' && <InvoicesSection kind="vendor" partyId={v.id} canCreate />}
 
+      {modal === 'email' && <EmailComposer kind="vendor" id={v.id} onClose={() => setModal(null)} />}
       {modal === 'edit' && <VendorForm vendor={v} onClose={() => setModal(null)} onSaved={reload} />}
       {modal === 'delete' && <Confirm title={`Delete ${v.name}?`} text="The vendor and their rates are deleted. Their tasks stay on the projects, without a vendor. If you just stopped working with them, set the status to Inactive instead."
         onClose={() => setModal(null)} onConfirm={async () => { await api('vendors/' + v.id, { method: 'DELETE' }); location.hash = '#/vendors'; }} />}

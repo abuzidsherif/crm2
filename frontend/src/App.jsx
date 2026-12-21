@@ -18,6 +18,8 @@ import VendorDetail from './pages/VendorDetail.jsx';
 import Account from './pages/Account.jsx';
 import Invoices, { InvoiceDetail } from './pages/Invoices.jsx';
 import FollowUps, { SearchDialog } from './pages/Activities.jsx';
+import Settings from './pages/Settings.jsx';
+import { Documents } from './pages/Files.jsx';
 
 /* Routes live in the URL hash (#/clients/12) so the app works on any host without server rewrites. */
 function useRoute() {
@@ -40,7 +42,9 @@ const NAV = [
   { id: 'tasks', label: 'Tasks', icon: 'M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z' },
   { id: 'vendors', label: 'Vendors', icon: 'M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-3 0-8 1.5-8 4.5V21h16v-2.5c0-3-5-4.5-8-4.5zm7-6h4v2h-4zm0 4h4v2h-4z' },
   { id: 'invoices', label: 'Invoices', icon: 'M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5zM8 12h8v2H8zm0 4h8v2H8zm0-8h4v2H8z' },
+  { id: 'documents', label: 'Company docs', icon: 'M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5z' },
   { id: 'lists', label: 'Lists', admin: true, icon: 'M4 6h2v2H4zm4 0h12v2H8zm-4 5h2v2H4zm4 0h12v2H8zm-4 5h2v2H4zm4 0h12v2H8z' },
+  { id: 'settings', label: 'Settings', perm: 'settings', icon: 'M19.4 13a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.4-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5A3.5 3.5 0 1 1 16.5 12 3.5 3.5 0 0 1 13 15.5z' },
   { id: 'users', label: 'Team', admin: true, icon: 'M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5zm0 6a3 3 0 1 1-3 3 3 3 0 0 1 3-3zm0 13.2A9 9 0 0 1 6.3 16c.1-1.9 3.8-3 5.7-3s5.6 1.1 5.7 3a9 9 0 0 1-5.7 4.2z' },
 ];
 
@@ -115,7 +119,10 @@ export default function App() {
   const { user } = session;
   const isAdmin = user.role === 'admin';
   let [page, id] = route;
-  if ((page === 'users' || page === 'lists') && !isAdmin) page = 'dashboard';
+  const perms = user.perms || [];
+  const allowed = (n) => (!n.admin || isAdmin) && (!n.perm || isAdmin || perms.includes(n.perm));
+  const navItem = NAV.find((n) => n.id === page);
+  if (navItem && !allowed(navItem)) page = 'dashboard';
 
   let body;
   if (page === 'pipeline') page = 'quotes';   // old links
@@ -135,6 +142,13 @@ export default function App() {
   else if (page === 'invoices') body = <Invoices />;
   else if (page === 'account') body = <Account />;
   else if (page === 'follow-ups') body = <FollowUps />;
+  else if (page === 'settings') body = <Settings tab={id} key={id} />;
+  else if (page === 'documents') body = (
+    <>
+      <header className="page-head"><div><h1>Company documents</h1><p className="muted">Templates, policies, certificates and other files for the whole team.</p></div></header>
+      <Documents owner="company" canUpload={isAdmin || perms.includes('company_docs')} title="Files" types={['Policy', 'Template', 'Certificate', 'Contract', 'Style guide', 'Glossary / TM', 'Other']} />
+    </>
+  );
   else body = <Dashboard />;
 
   return (
@@ -148,7 +162,7 @@ export default function App() {
               <span>Search</span><kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘K' : 'Ctrl K'}</kbd>
             </button>
             <nav>
-              {NAV.filter((n) => !n.admin || isAdmin).map((n) => (
+              {NAV.filter(allowed).map((n) => (
                 <a key={n.id} href={'#/' + n.id} className={page === n.id ? 'on' : ''} aria-current={page === n.id ? 'page' : undefined}>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d={n.icon} /></svg>{n.label}
                 </a>

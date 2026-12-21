@@ -247,5 +247,6 @@ function clients_delete(int $id): void
     require_admin();
     visible_client($id, true);
     q('DELETE FROM clients WHERE id = ?', [$id]);
+    documents_sweep();
     json_out(['ok' => true]);
 }

@@ -27,3 +27,23 @@ export async function api(path, { method = 'GET', body } = {}) {
   }
   return data;
 }
+
+/** Upload files (multipart). fields: { owner, owner_id, title, doc_type }. */
+export async function apiUpload(path, fields, files) {
+  const fd = new FormData();
+  Object.entries(fields).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') fd.append(k, v); });
+  [...files].forEach((f) => fd.append(files.length > 1 ? 'file[]' : 'file', f));
+  let res;
+  try {
+    res = await fetch('api/index.php?r=' + encodeURIComponent(path), { method: 'POST', credentials: 'same-origin', headers: { 'X-CSRF-Token': csrf }, body: fd });
+  } catch {
+    throw new Error('Could not reach the server. Check your connection.');
+  }
+  let data = null;
+  try { data = await res.json(); } catch { /* empty */ }
+  if (res.status === 413) throw new Error('The file is too large for this server.');
+  if (!res.ok) throw new Error(data?.error || `Upload failed (${res.status}).`);
+  return data;
+}
+
+export const fileUrl = (id, inline) => 'api/index.php?r=' + encodeURIComponent('documents/' + id + '/download') + (inline ? '&inline=1' : '');

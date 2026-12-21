@@ -30,6 +30,9 @@ require __DIR__ . '/lib/tm.php';
 require __DIR__ . '/lib/vendors.php';
 require __DIR__ . '/lib/invoices.php';
 require __DIR__ . '/lib/activities.php';
+require __DIR__ . '/lib/connections.php';
+require __DIR__ . '/lib/documents.php';
+require __DIR__ . '/lib/mailouts.php';
 require __DIR__ . '/lib/dashboard.php';
 
 db(); // connects and applies any new database migrations first
@@ -127,6 +130,18 @@ $routes = [
     'PATCH activities/:id'  => fn() => activities_update($id),
     'DELETE activities/:id' => fn() => activities_delete($id),
     'GET search'          => fn() => search(),
+    'GET connections'     => fn() => connections_get(),
+    'PATCH connections'   => fn() => connections_update(),
+    'POST connections/test-email'   => fn() => connections_test_email(),
+    'POST connections/test-storage' => fn() => connections_test_storage(),
+    'GET documents'       => fn() => documents_list(),
+    'POST documents'      => fn() => documents_create(),
+    'GET documents/:id/download' => fn() => documents_download($id),
+    'PATCH documents/:id' => fn() => documents_update($id),
+    'DELETE documents/:id' => fn() => documents_delete($id),
+    'GET email/draft'     => fn() => email_draft(),
+    'POST email/send'     => fn() => email_send(),
+    'GET emails'          => fn() => emails_list(),
     'GET clients/duplicates' => fn() => clients_duplicates(),
 ];
 

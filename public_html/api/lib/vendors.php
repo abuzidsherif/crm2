@@ -133,5 +133,6 @@ function vendors_delete(int $id): void
     require_admin();
     vendor_row($id);
     q('DELETE FROM vendors WHERE id = ?', [$id]);   // their tasks stay, without a vendor
+    documents_sweep();
     json_out(['ok' => true]);
 }

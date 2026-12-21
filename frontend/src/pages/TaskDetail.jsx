@@ -5,6 +5,7 @@ import { Confirm, Loading, useLoad, useToast } from '../ui.jsx';
 import { TaskForm, TaskLinesForm } from '../forms.jsx';
 import { TmTab } from './ProjectExtras.jsx';
 import { useSession } from '../session.js';
+import { Documents, EmailComposer } from './Files.jsx';
 
 const TABS = [
   { id: 'general', label: 'General information' },
@@ -12,6 +13,7 @@ const TABS = [
   { id: 'tm', label: 'TM analysis' },
   { id: 'instructions', label: 'Instructions' },
   { id: 'comments', label: 'Comments' },
+  { id: 'files', label: 'Files' },
 ];
 const fmt = (v, d = 2) => Number(v).toLocaleString(undefined, { maximumFractionDigits: d });
 
@@ -58,6 +60,7 @@ export default function TaskDetail({ id }) {
               {TASK_STATUSES.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
             </select>
           )}
+          {t.vendor_id && canStatus && <button className="btn ghost" onClick={() => setModal('po')}>{t.po_sent_at ? 'Send PO again' : 'Send PO'}</button>}
           {t.can_edit && <>
             <button className="btn" onClick={() => setModal('edit')}>Edit</button>
             <button className="btn ghost danger-text" onClick={() => setModal('delete')}>Delete</button>
@@ -140,8 +143,10 @@ export default function TaskDetail({ id }) {
         )}
 
         {tab === 'comments' && <Comments t={t} reload={reload} />}
+        {tab === 'files' && <Documents owner="task" id={t.id} bare />}
       </section>
 
+      {modal === 'po' && <EmailComposer kind="po" id={t.id} onClose={() => setModal(null)} onSent={reload} />}
       {modal === 'edit' && <TaskForm task={t} project={project} onClose={() => setModal(null)} onSaved={reload} />}
       {modal === 'lines' && <TaskLinesForm task={t} vendorRates={vendor?.rates || []} onClose={() => setModal(null)} onSaved={reload} />}
       {modal === 'delete' && <Confirm title="Delete task?" text={`“${t.title || t.task_type}” will be removed with its lines and comments.`}

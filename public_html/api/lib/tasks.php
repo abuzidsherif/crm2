@@ -328,5 +328,6 @@ function tasks_delete(int $id): void
     require_login();
     visible_task($id);
     q('DELETE FROM project_tasks WHERE id = ?', [$id]);
+    documents_sweep();
     json_out(['ok' => true]);
 }

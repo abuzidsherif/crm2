@@ -195,6 +195,22 @@ function is_admin(): bool
 }
 
 /** Whether the current user may see every client, or only the ones they own. */
+/** Permissions given by the user's role (see lib/roles.php). Super admins can do everything. */
+function can(string $perm): bool
+{
+    $u = current_user();
+    if (!$u) return false;
+    if ($u['role'] === 'admin') return true;
+    return in_array($perm, function_exists('user_perms') ? user_perms() : [], true);
+}
+
+function require_perm(string $perm): array
+{
+    $u = require_login();
+    if (!can($perm)) json_fail('You do not have permission to do this. Ask an admin to give your role access.', 403);
+    return $u;
+}
+
 function sees_all(): bool
 {
     return is_admin() || (bool) cfg('sales_see_all_clients', false);

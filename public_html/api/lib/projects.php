@@ -276,6 +276,7 @@ function projects_delete(int $id): void
     require_login();
     visible_project($id, true);
     q('DELETE FROM projects WHERE id = ?', [$id]);
+    documents_sweep();
     json_out(['ok' => true]);
 }
 

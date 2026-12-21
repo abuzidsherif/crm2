@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { money, date, clientTypeLabel, websiteList, websiteLabel, leadStatusLabel, regionLabel, lookupName, mainCurrency } from '../format.js';
 import { Confirm, Loading, useLoad, useToast } from '../ui.jsx';
 import { QuotesSection } from './Quotes.jsx';
+import { Documents, EmailComposer } from './Files.jsx';
 import { useSession } from '../session.js';
 import { ClientForm, ContactForm, ProjectForm, useLookups } from '../forms.jsx';
 import { ProjectTable } from './Projects.jsx';
@@ -54,6 +55,7 @@ export default function ClientDetail({ id }) {
         {edit && (
           <div className="tools">
             {isLead && <button className="btn" onClick={convert}>Convert to client</button>}
+            <button className="btn ghost" onClick={() => setModal({ kind: 'email' })}>Email</button>
             <button className="btn ghost" onClick={() => setModal({ kind: 'client' })}>Edit {kindWord}</button>
             {isAdmin && <button className="btn ghost danger-text" onClick={() => setModal({ kind: 'delClient' })}>Delete</button>}
           </div>
@@ -160,6 +162,8 @@ export default function ClientDetail({ id }) {
 
       <Notes c={c} reload={reload} />
 
+      <Documents owner="client" id={c.id} canUpload={edit} />
+
       <QuotesSection c={c} reload={reload} />
 
       <section className="card">
@@ -177,6 +181,7 @@ export default function ClientDetail({ id }) {
       {modal?.kind === 'contact' && <ContactForm clientId={c.id} contact={modal.item} onClose={close} onSaved={reload} />}
       {modal?.kind === 'delContact' && <Confirm title={`Delete ${modal.item.name}?`} text="This contact will be removed from this company."
         onClose={close} onConfirm={async () => { await api('contacts/' + modal.item.id, { method: 'DELETE' }); reload(); }} />}
+      {modal?.kind === 'email' && <EmailComposer kind="client" id={c.id} onClose={close} />}
       {modal?.kind === 'client' && <ClientForm client={c} onClose={close} onSaved={reload} />}
       {modal?.kind === 'project' && <ProjectForm clientId={c.id} onClose={close} onSaved={(id) => { location.hash = '#/projects/' + id; }} />}
       {modal?.kind === 'delClient' && <Confirm title={`Delete ${c.name}?`} text={`This permanently deletes the ${kindWord} with all their contacts, notes, quotes, projects and invoices. This can't be undone.`}

@@ -520,3 +520,32 @@ tfoot tr.sub td { color: var(--mute); font-weight: 500; }
 .dup-warn ul { margin: 4px 0 6px; padding-left: 18px; }
 .btn-icon { width: 16px; height: 16px; fill: currentColor; margin-right: 6px; flex: none; }
 .btn.small:has(.btn-icon) { display: inline-flex; align-items: center; }
+
+/* ---------- Documents, email, settings ---------- */
+.dropzone { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border: 1.5px dashed var(--line); border-radius: 12px; padding: 12px; margin-bottom: 12px; }
+.dropzone.over { border-color: var(--acc); background: var(--acc-soft); }
+.dropzone select { width: auto; min-width: 170px; }
+.doc-list { list-style: none; margin: 0; padding: 0; }
+.doc-list li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.doc-list li:first-child { border-top: 0; }
+.doc-ext { width: 42px; height: 42px; border-radius: 9px; background: var(--acc-soft); color: var(--acc); display: grid; place-items: center; font-size: 11px; font-weight: 700; flex: none; }
+.doc-main { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tabs a[role="tab"] { border-bottom: 3px solid transparent; padding: 12px 16px; font-weight: 600; color: var(--mute); white-space: nowrap; min-height: 44px; display: inline-flex; align-items: center; }
+.tabs a[role="tab"]:hover { text-decoration: none; color: var(--ink); }
+.tabs a.on { color: var(--acc); border-bottom-color: var(--acc); }
+.tabs + section.card { border-top-left-radius: 0; border-top-right-radius: 0; }
+.howto { background: var(--soft); border-radius: 10px; padding: 10px 14px; margin: 0 0 14px; }
+.howto summary { cursor: pointer; font-weight: 600; }
+.howto ol { margin: 8px 0 2px; padding-left: 20px; }
+.howto li { margin: 4px 0; }
+.actions.left { justify-content: flex-start; }
+.form-ok { color: var(--st-accepted); font-weight: 500; }
+.seg-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; margin-bottom: 14px; }
+.seg-choice label { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; border: 1.5px solid var(--line); border-radius: 12px; padding: 12px 14px; cursor: pointer; }
+.seg-choice label.on { border-color: var(--acc); background: var(--acc-soft); }
+.seg-choice input { width: 18px; height: 18px; min-height: 0; grid-row: span 2; margin-top: 2px; accent-color: var(--acc); }
+.seg-choice small { color: var(--mute); overflow-wrap: anywhere; }
+.attach-list { border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; }
+.attach-list legend { font-weight: 600; font-size: 14px; padding: 0 4px; }
+.attach-list .check { margin: 6px 0; }
+code { font-size: 0.92em; background: var(--soft); padding: 1px 5px; border-radius: 5px; }

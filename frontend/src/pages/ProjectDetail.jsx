@@ -7,6 +7,7 @@ import { ProjectStatus } from './Projects.jsx';
 import { TmTab, NotesTab } from './ProjectExtras.jsx';
 import { useSession } from '../session.js';
 import { Timeline } from './Activities.jsx';
+import { Documents, EmailComposer } from './Files.jsx';
 
 const TABS = [
   { id: 'general', label: 'General information' },
@@ -15,6 +16,7 @@ const TABS = [
   { id: 'tasks', label: 'Tasks' },
   { id: 'instructions', label: 'Instructions' },
   { id: 'notes', label: 'Notes' },
+  { id: 'files', label: 'Files' },
   { id: 'activity', label: 'Activity' },
 ];
 
@@ -159,6 +161,7 @@ export default function ProjectDetail({ id }) {
         {tab === 'tm' && <TmTab p={p} reload={reload} />}
         {tab === 'notes' && <NotesTab p={p} reload={reload} />}
         {tab === 'activity' && <Timeline type="project" id={p.id} bare />}
+        {tab === 'files' && <Documents owner="project" id={p.id} bare hint="Source files, references and deliveries. Files on the project's tasks show here too." />}
         {tab === 'instructions' && (
           p.instructions ? <div className="instructions">{p.instructions}</div> : <p className="muted">No instructions yet.</p>
         )}

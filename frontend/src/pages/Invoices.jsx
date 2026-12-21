@@ -5,6 +5,7 @@ import { Confirm, Field, FormModal, Loading, Modal, useLoad, useToast } from '..
 import { useSession } from '../session.js';
 import { ExportButton } from '../csv.jsx';
 import { Timeline } from './Activities.jsx';
+import { EmailComposer } from './Files.jsx';
 
 export const INVOICE_STATUSES = [
   { id: 'open', label: 'Open' }, { id: 'overdue', label: 'Overdue' }, { id: 'paid', label: 'Paid' }, { id: 'cancelled', label: 'Cancelled' },
@@ -341,6 +342,7 @@ export function InvoiceDetail({ id }) {
         </div>
         <div className="tools">
           <button className="btn ghost" onClick={() => window.print()}>Print / Save as PDF</button>
+          {inv.can_edit && inv.kind === 'client' && inv.status !== 'cancelled' && <button className="btn ghost" onClick={() => setModal('email')}>Email invoice</button>}
           {inv.can_edit && inv.status === 'open' && <>
             <button className="btn ghost" onClick={() => setModal('edit')}>Edit</button>
             <button className="btn ghost danger-text" onClick={() => setModal('cancel')}>Cancel invoice</button>
@@ -408,6 +410,7 @@ export function InvoiceDetail({ id }) {
 
       <div className="no-print"><Timeline type="invoice" id={inv.id} canAdd={!!inv.can_edit} title="History and notes" /></div>
 
+      {modal === 'email' && <EmailComposer kind="invoice" id={inv.id} onClose={() => setModal(null)} />}
       {modal === 'edit' && <InvoiceForm kind={inv.kind} invoice={inv} onClose={() => setModal(null)} onSaved={reload} />}
       {modal === 'paid' && <PaidForm inv={inv} onClose={() => setModal(null)} onSaved={() => { toast('Marked paid.'); reload(); }} />}
       {modal === 'cancel' && <Confirm title={`Cancel ${inv.invoice_no}?`} action="Cancel invoice"
