@@ -28,6 +28,7 @@ require __DIR__ . '/lib/quotes.php';
 require __DIR__ . '/lib/projects.php';
 require __DIR__ . '/lib/tasks.php';
 require __DIR__ . '/lib/tm.php';
+require __DIR__ . '/lib/reports.php';
 require __DIR__ . '/lib/vendors.php';
 require __DIR__ . '/lib/invoices.php';
 require __DIR__ . '/lib/activities.php';
@@ -149,6 +150,8 @@ $routes = [
     'DELETE tasks/:id'    => fn() => tasks_delete($id),
 
     'GET dashboard'       => fn() => dashboard(),
+    'GET reports/types'   => fn() => reports_types(),
+    'GET reports'         => fn() => reports_run(),
     'GET roles'           => fn() => roles_list(),
     'POST roles'          => fn() => roles_create(),
     'PATCH roles/:id'     => fn() => roles_update($id),

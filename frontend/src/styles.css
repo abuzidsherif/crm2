@@ -690,3 +690,16 @@ table.attendance tr.changed td:first-child { box-shadow: inset 3px 0 0 var(--acc
   .line-row { grid-template-columns: 1fr 1fr; }
   .mg-day { min-height: 38px; padding: 3px; }
 }
+
+/* Reports */
+.report-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr)); gap: 0 14px; align-items: end; }
+.report-go { margin-bottom: 12px; }
+.report-go .btn { width: 100%; }
+.report > .card-head { margin-top: 8px; }
+.report-table td { white-space: nowrap; }
+.report-table td[data-label="Description"], .report-table td[data-label="Title"], .report-table td[data-label="Subject"] { white-space: normal; min-width: 180px; }
+@media print {
+  .report .card { break-inside: avoid; box-shadow: none; }
+  .report-table { font-size: 11px; }
+  .report-table td { white-space: normal; }
+}

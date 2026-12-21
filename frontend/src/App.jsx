@@ -24,6 +24,7 @@ import Bell from './pages/Notifications.jsx';
 import Cases, { CaseDetail } from './pages/Cases.jsx';
 import Portal from './pages/Portal.jsx';
 import Expenses, { ExpenseDetail } from './pages/Expenses.jsx';
+import Reports from './pages/Reports.jsx';
 import HR, { EmployeeDetail, PayslipView, hrVisible } from './pages/HR.jsx';
 
 /* Routes live in the URL hash (#/clients/12) so the app works on any host without server rewrites. */
@@ -49,6 +50,7 @@ const NAV = [
   { id: 'vendors', mod: 'vendors', label: 'Vendors', icon: 'M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-3 0-8 1.5-8 4.5V21h16v-2.5c0-3-5-4.5-8-4.5zm7-6h4v2h-4zm0 4h4v2h-4z' },
   { id: 'invoices', mod: ['invoices', 'vendor_invoices'], label: 'Invoices', icon: 'M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5zM8 12h8v2H8zm0 4h8v2H8zm0-8h4v2H8z' },
   { id: 'expenses', mod: 'expenses', label: 'Expenses', icon: 'M21 7H3V5h18zm0 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9zm-5 4a2 2 0 1 0 2 2 2 2 0 0 0-2-2z' },
+  { id: 'reports', mod: 'reports', label: 'Reports', icon: 'M4 20V10h3v10zm6.5 0V4h3v16zM17 20v-7h3v7z' },
   { id: 'hr', show: hrVisible, label: 'HR', icon: 'M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm-7 9v-2c0-2.8 4.7-4 7-4s7 1.2 7 4v2zM18 4h4v2h-4zm0 4h4v2h-4z' },
   { id: 'documents', label: 'Company docs', icon: 'M6 2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm8 1.5V8h4.5z' },
   { id: 'lists', label: 'Lists', perm: 'lists', icon: 'M4 6h2v2H4zm4 0h12v2H8zm-4 5h2v2H4zm4 0h12v2H8zm-4 5h2v2H4zm4 0h12v2H8z' },
@@ -163,6 +165,7 @@ function App({ route }) {
   else if (page === 'settings') body = <Settings tab={id} key={id} />;
   else if (page === 'expenses' && id) body = <ExpenseDetail id={Number(id)} key={id} />;
   else if (page === 'expenses') body = <Expenses />;
+  else if (page === 'reports') body = <Reports />;
   else if (page === 'hr') body = <HR tab={id} key={id} />;
   else if (page === 'employees' && id) body = <EmployeeDetail id={Number(id)} key={id} />;
   else if (page === 'payslips' && id) body = <PayslipView id={Number(id)} key={id} />;
