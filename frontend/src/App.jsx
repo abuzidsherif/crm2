@@ -10,6 +10,7 @@ import ClientDetail from './pages/ClientDetail.jsx';
 import Projects from './pages/Projects.jsx';
 import ProjectDetail from './pages/ProjectDetail.jsx';
 import Tasks from './pages/Tasks.jsx';
+import TaskDetail from './pages/TaskDetail.jsx';
 import Users from './pages/Users.jsx';
 import Lists from './pages/Lists.jsx';
 import Vendors from './pages/Vendors.jsx';
@@ -109,6 +110,7 @@ export default function App() {
   else if (page === 'clients') body = <Clients />;
   else if (page === 'projects' && id) body = <ProjectDetail id={Number(id)} key={id} />;
   else if (page === 'projects') body = <Projects />;
+  else if (page === 'tasks' && id) body = <TaskDetail id={Number(id)} key={id} />;
   else if (page === 'tasks') body = <Tasks />;
   else if (page === 'users') body = <Users />;
   else if (page === 'lists') body = <Lists />;

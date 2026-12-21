@@ -100,7 +100,8 @@ export const projectRef = (p) => '#' + p.project_no;
 export const TASK_STATUSES = [
   { id: 'todo', label: 'To do' },
   { id: 'in_progress', label: 'In progress' },
-  { id: 'done', label: 'Done' },
+  { id: 'on_hold', label: 'On hold' },
+  { id: 'done', label: 'Delivered' },
   { id: 'cancelled', label: 'Cancelled' },
 ];
 export const taskStatusLabel = (id) => TASK_STATUSES.find((s) => s.id === id)?.label ?? id;
@@ -138,3 +139,8 @@ export const vendorStatusLabel = (id) => VENDOR_STATUSES.find((s) => s.id === id
 export const vendorTypeLabel = (id) => VENDOR_TYPES.find((s) => s.id === id)?.label ?? id;
 export const PAYMENT_METHODS = ['Bank transfer', 'PayPal', 'Wise', 'Payoneer', 'Skrill', 'Other'];
 export const stars = (r) => (r ? '★'.repeat(Math.round(r)) + '☆'.repeat(5 - Math.round(r)) : '');
+export const TASK_LINE_KINDS = [
+  { id: 'vendor', label: 'Vendor work', hint: 'What we pay the vendor' },
+  { id: 'in_house', label: 'In-house work', hint: 'Weighted by productivity' },
+  { id: 'over_quota', label: 'Over quota', hint: 'Paid in-house work above the quota' },
+];

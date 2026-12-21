@@ -5,15 +5,15 @@ import { Loading, useLoad, useToast } from '../ui.jsx';
 import { useSession } from '../session.js';
 
 const WHEN = {
-  open: { label: 'Open tasks', fn: (t) => ['todo', 'in_progress'].includes(t.status) },
+  open: { label: 'Open tasks', fn: (t) => ['todo', 'in_progress', 'on_hold'].includes(t.status) },
   overdue: { label: 'Overdue', fn: (t) => t.overdue },
-  today: { label: 'Due today', fn: (t) => ['todo', 'in_progress'].includes(t.status) && t.due_date === today() },
+  today: { label: 'Due today', fn: (t) => ['todo', 'in_progress', 'on_hold'].includes(t.status) && t.due_date === today() },
   week: { label: 'Due in the next 7 days', fn: (t) => {
-    if (!['todo', 'in_progress'].includes(t.status) || !t.due_date) return false;
+    if (!['todo', 'in_progress', 'on_hold'].includes(t.status) || !t.due_date) return false;
     const days = (parseDate(t.due_date) - parseDate(today())) / 86400000;
     return days >= 0 && days <= 7;
   } },
-  done: { label: 'Done', fn: (t) => t.status === 'done' },
+  done: { label: 'Delivered', fn: (t) => t.status === 'done' },
   all: { label: 'All tasks', fn: () => true },
 };
 
@@ -97,7 +97,7 @@ export default function Tasks() {
                         disabled={!t.can_set_status || t.status === 'cancelled' || busy === t.id}
                         onChange={(e) => setStatus(t, e.target.checked ? 'done' : 'todo')} />
                     </td>
-                    <td data-l="Task"><b>{t.task_type}</b>{t.notes && <small className="block muted">{t.notes}</small>}</td>
+                    <td data-l="Task"><a href={'#/tasks/' + t.id} onClick={(e) => e.stopPropagation()}><b>{t.title || t.task_type}</b></a>{t.title && <small className="block muted">{t.task_type}</small>}{t.work_mode === 'in_house' && <span className="badge small-badge">In-house</span>}{Number(t.weighted_words) > 0 && <small className="block muted">{Number(t.weighted_words).toLocaleString()} weighted words</small>}{t.notes && <small className="block muted">{t.notes}</small>}</td>
                     <td data-l="Project">
                       <a href={'#/projects/' + t.project_id}><b>#{t.project_no}</b></a>{t.project_title ? ' ' + t.project_title : ''}
                       <small className="block muted">{t.client_name}{t.manager_name ? ' · PM ' + t.manager_name : ''}</small>

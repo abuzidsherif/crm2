@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { VENDOR_TYPES, VENDOR_STATUSES, PAYMENT_METHODS, stars, STAGES, today, CLIENT_TYPES, LEAD_STATUSES, COMPANY_SIZES, REGIONS, LOOKUP_KINDS, LANGUAGES, PROJECT_STATUSES, SERVICES, PRICE_UNITS, INDUSTRIES, TASK_STATUSES, money, mainCurrency, timeZones, localTimeZone, hhmm } from './format.js';
+import { TASK_LINE_KINDS, VENDOR_TYPES, VENDOR_STATUSES, PAYMENT_METHODS, stars, STAGES, today, CLIENT_TYPES, LEAD_STATUSES, COMPANY_SIZES, REGIONS, LOOKUP_KINDS, LANGUAGES, PROJECT_STATUSES, SERVICES, PRICE_UNITS, INDUSTRIES, TASK_STATUSES, money, mainCurrency, timeZones, localTimeZone, hhmm } from './format.js';
 import { Field, FormModal } from './ui.jsx';
 import { useSession } from './session.js';
 
@@ -398,12 +398,13 @@ export function TaskForm({ task, project, onSaved, onClose }) {
   useEffect(() => { api('users').then((u) => setUsers(u.filter((x) => x.active === undefined || +x.active))).catch(() => {}); }, []);
   const pairs = [...new Set((project.services || []).filter((s) => s.source_lang).map((s) => s.source_lang + '\t' + s.target_lang))];
   const initial = task
-    ? { ...task, source_lang: task.source_lang ?? '', target_lang: task.target_lang ?? '', assignee_user_id: task.assignee_user_id ?? '',
+    ? { ...task, title: task.title ?? '', start_date: task.start_date ?? '', start_time: hhmm(task.start_time), instructions: task.instructions ?? '',
+        source_lang: task.source_lang ?? '', target_lang: task.target_lang ?? '', assignee_user_id: task.assignee_user_id ?? '',
         assignee_name: task.assignee_name ?? '', due_date: task.due_date ?? '', due_time: hhmm(task.due_time), notes: task.notes ?? '',
         vendor_id: task.vendor_id ?? '', vendor_unit: task.vendor_unit ?? '', vendor_rate: trimNum(task.vendor_rate), vendor_volume: trimNum(task.vendor_volume),
-        rating: task.rating ?? '', who: task.vendor_id ? 'vendor' : task.assignee_name ? 'external' : 'team' }
-    : { task_type: 'Translation', source_lang: pairs[0]?.split('\t')[0] ?? '', target_lang: pairs[0]?.split('\t')[1] ?? '',
-        assignee_user_id: '', assignee_name: '', who: 'team', due_date: project.due_date ?? '', due_time: hhmm(project.due_time),
+        rating: task.rating ?? '', who: task.work_mode === 'in_house' ? 'team' : task.assignee_name ? 'external' : 'vendor' }
+    : { task_type: 'Translation', title: '', start_date: today(), start_time: '', instructions: '', source_lang: pairs[0]?.split('\t')[0] ?? '', target_lang: pairs[0]?.split('\t')[1] ?? '',
+        assignee_user_id: '', assignee_name: '', who: 'vendor', due_date: project.due_date ?? '', due_time: hhmm(project.due_time),
         status: 'todo', notes: '', vendor_id: '', vendor_unit: '', vendor_rate: '', vendor_volume: '', rating: '' };
   const [vendors, setVendors] = useState(null);
   useEffect(() => { api('vendors').then(setVendors).catch(() => setVendors([])); }, []);
@@ -423,18 +424,26 @@ export function TaskForm({ task, project, onSaved, onClose }) {
       submitLabel={task ? 'Save changes' : 'Add task'}
       onClose={onClose}
       onSubmit={async (v) => {
-        const body = { task_type: v.task_type, source_lang: v.source_lang, target_lang: v.target_lang, due_date: v.due_date,
+        const body = { task_type: v.task_type, title: v.title, work_mode: v.who === 'team' ? 'in_house' : 'freelance',
+          start_date: v.start_date, start_time: v.start_time, instructions: v.instructions,
+          source_lang: v.source_lang, target_lang: v.target_lang, due_date: v.due_date,
           due_time: v.due_time, status: v.status, notes: v.notes,
           assignee_user_id: v.who === 'team' ? v.assignee_user_id : '', assignee_name: v.who === 'external' ? v.assignee_name : '',
-          vendor_id: v.who === 'vendor' ? v.vendor_id : '', vendor_unit: v.vendor_unit, vendor_rate: v.vendor_rate, vendor_volume: v.vendor_volume,
-          rating: v.rating };
+          vendor_id: v.who === 'vendor' ? v.vendor_id : '', rating: v.rating };
+        // A new task can start with one line: the vendor's rate × the volume, or the in-house volume.
+        if (!task && (v.vendor_rate !== '' || v.vendor_volume !== '') && v.vendor_volume !== '') {
+          body.services = [{ kind: v.who === 'team' ? 'in_house' : 'vendor', source_lang: v.source_lang, target_lang: v.target_lang,
+            service: v.task_type, unit: v.vendor_unit || 'Word', rate: v.who === 'team' ? '0' : v.vendor_rate, volume: v.vendor_volume }];
+        }
+        let r;
         if (task) await api('tasks/' + task.id, { method: 'PATCH', body });
-        else await api('tasks', { method: 'POST', body: { ...body, project_id: project.id } });
-        onSaved?.();
+        else r = await api('tasks', { method: 'POST', body: { ...body, project_id: project.id } });
+        onSaved?.(task ? task.id : r.id);
       }}
     >
       {(v, set, setV) => (<>
-        <Field label="Task">
+        <Field label="Task name" hint="(optional)" full><input value={v.title} onChange={set('title')} maxLength={200} placeholder="e.g. ICF v3 – Spanish translation" /></Field>
+        <Field label="Service">
           <input list="service-options-t" value={v.task_type} onChange={set('task_type')} required maxLength={80} />
           <datalist id="service-options-t">{SERVICES.map((x) => <option key={x} value={x} />)}</datalist>
         </Field>
@@ -456,13 +465,20 @@ export function TaskForm({ task, project, onSaved, onClose }) {
         <Field label="From" hint="(optional)"><input list="lang-options-p" value={v.source_lang} onChange={set('source_lang')} /></Field>
         <Field label="To" hint="(optional)"><input list="lang-options-p" value={v.target_lang} onChange={set('target_lang')} /></Field>
         <datalist id="lang-options-p">{LANGUAGES.map((x) => <option key={x} value={x} />)}</datalist>
-        <Field label="Assigned to">
-          <select value={v.who} onChange={set('who')}>
-            <option value="team">A team member</option>
-            <option value="vendor">A vendor from the vendor list</option>
-            <option value="external">Someone else (type a name)</option>
+        <Field label="Type">
+          <select value={v.who === 'team' ? 'in_house' : 'freelance'} onChange={(e) => setV((o) => ({ ...o, who: e.target.value === 'in_house' ? 'team' : 'vendor' }))}>
+            <option value="freelance">Freelance (a vendor does it)</option>
+            <option value="in_house">In-house (a team member does it)</option>
           </select>
         </Field>
+        {v.who !== 'team' && (
+          <Field label="Vendor source">
+            <select value={v.who} onChange={set('who')}>
+              <option value="vendor">From the vendor list</option>
+              <option value="external">Not in the list (type a name)</option>
+            </select>
+          </Field>
+        )}
         {v.who === 'vendor' ? (() => {
           const fits = (vendors || []).filter((vd) => vd.status !== 'inactive' && (!v.source_lang || vd.rates.some((r) => r.source === v.source_lang && r.target === v.target_lang)));
           const others = (vendors || []).filter((vd) => !fits.includes(vd) && (vd.status !== 'inactive' || String(vd.id) === String(v.vendor_id)));
@@ -498,15 +514,20 @@ export function TaskForm({ task, project, onSaved, onClose }) {
         ) : (
           <Field label="Name"><input value={v.assignee_name} onChange={set('assignee_name')} maxLength={160} placeholder="e.g. Amina Yusuf" /></Field>
         )}
+        <Field label="Start date" hint="(optional)"><input type="date" value={v.start_date} onChange={set('start_date')} /></Field>
+        <Field label="Start time" hint="(optional)"><input type="time" value={v.start_time} onChange={set('start_time')} /></Field>
         <Field label="Due date" hint="(optional)"><input type="date" value={v.due_date} onChange={set('due_date')} /></Field>
         <Field label="Due time" hint={`(${(project.time_zone || 'UTC').replace(/_/g, ' ')})`}><input type="time" value={v.due_time} onChange={set('due_time')} /></Field>
-        {v.who === 'vendor' && (<>
-          <h3 className="form-section full">What we pay the vendor <small>({project.currency})</small></h3>
-          <Field label="Price unit"><input list="unit-options-t" value={v.vendor_unit} onChange={set('vendor_unit')} maxLength={30} placeholder="Word" /></Field>
+        {!task && (<>
+          <h3 className="form-section full">{v.who === 'team' ? 'Volume' : <>What we pay <small>({project.currency})</small></>}</h3>
+          <Field label="Unit"><input list="unit-options-t" value={v.vendor_unit} onChange={set('vendor_unit')} maxLength={30} placeholder="Word" /></Field>
           <datalist id="unit-options-t">{PRICE_UNITS.map((x) => <option key={x} value={x} />)}</datalist>
-          <Field label="Rate"><input inputMode="decimal" value={v.vendor_rate} onChange={set('vendor_rate')} placeholder="0.06" /></Field>
+          {v.who !== 'team' && <Field label="Rate"><input inputMode="decimal" value={v.vendor_rate} onChange={set('vendor_rate')} placeholder="0.06" /></Field>}
           <Field label="Volume"><input inputMode="decimal" value={v.vendor_volume} onChange={set('vendor_volume')} placeholder="0" /></Field>
-          <p className="field totals">Vendor cost: <b>{v.vendor_rate !== '' && v.vendor_volume !== '' ? money(num(v.vendor_rate) * num(v.vendor_volume), false, project.currency) : '—'}</b></p>
+          {v.who !== 'team' && <p className="field totals">Cost: <b>{v.vendor_rate !== '' && v.vendor_volume !== '' ? money(num(v.vendor_rate) * num(v.vendor_volume), false, project.currency) : '—'}</b></p>}
+          <p className="hint full">You can add more lines, in-house weighting and over-quota work on the task's page.</p>
+        </>)}
+        {v.who === 'vendor' && (<>
           {v.status === 'done' && (
             <Field label="Quality rating" full>
               <div className="stars" role="radiogroup" aria-label="Quality rating">
@@ -518,8 +539,73 @@ export function TaskForm({ task, project, onSaved, onClose }) {
             </Field>
           )}
         </>)}
-        <Field label="Notes" hint="(optional)" full><textarea rows={3} value={v.notes} onChange={set('notes')} /></Field>
+        <Field label="Instructions for this task" hint="(optional)" full><textarea rows={3} value={v.instructions} onChange={set('instructions')} /></Field>
+        <Field label="Short note" hint="(optional, shown in lists)" full><input value={v.notes} onChange={set('notes')} maxLength={5000} /></Field>
       </>)}
+    </FormModal>
+  );
+}
+
+/** Edit all of a task's lines: vendor work, in-house work and over-quota work. */
+export function TaskLinesForm({ task, vendorRates = [], onSaved, onClose }) {
+  const blank = (kind) => ({ kind, source_lang: task.source_lang ?? '', target_lang: task.target_lang ?? '', service: task.task_type, unit: 'Word', rate: '', volume: '' });
+  const initial = { lines: task.services.length
+    ? task.services.map((l) => ({ ...l, source_lang: l.source_lang ?? '', target_lang: l.target_lang ?? '', rate: trimNum(l.rate), volume: trimNum(l.volume) }))
+    : [blank(task.work_mode === 'in_house' ? 'in_house' : 'vendor')] };
+  const suggest = (l) => {
+    const r = vendorRates.find((x) => x.source === l.source_lang && x.target === l.target_lang && x.service.toLowerCase() === l.service.toLowerCase());
+    return r?.rate != null ? String(Number(r.rate)) : '';
+  };
+  return (
+    <FormModal
+      xwide
+      title="Task services"
+      initial={initial}
+      submitLabel="Save lines"
+      onClose={onClose}
+      onSubmit={async (v) => { await api('tasks/' + task.id, { method: 'PATCH', body: { services: v.lines } }); onSaved?.(); }}
+    >
+      {(v, set, setV) => {
+        const setL = (i, k) => (e) => setV((o) => ({ ...o, lines: o.lines.map((l, j) => {
+          if (j !== i) return l;
+          const nl = { ...l, [k]: e.target.value };
+          if ((k === 'service' || k === 'kind') && nl.kind === 'vendor' && !nl.rate) nl.rate = suggest(nl);
+          return nl;
+        }) }));
+        return (<>
+          <datalist id="tl-lang">{LANGUAGES.map((x) => <option key={x} value={x} />)}</datalist>
+          <datalist id="tl-service">{SERVICES.map((x) => <option key={x} value={x} />)}</datalist>
+          <datalist id="tl-unit">{PRICE_UNITS.map((x) => <option key={x} value={x} />)}</datalist>
+          <div className="field full">
+            <span>Lines <small>(cost = rate × volume, in {task.currency})</small></span>
+            {v.lines.map((l, i) => (
+              <div className="line-row task-line" key={i}>
+                <select aria-label={'Type of line ' + (i + 1)} value={l.kind} onChange={setL(i, 'kind')}>
+                  {TASK_LINE_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}
+                </select>
+                <input aria-label={'Source language ' + (i + 1)} list="tl-lang" placeholder="From" value={l.source_lang} onChange={setL(i, 'source_lang')} />
+                <input aria-label={'Target language ' + (i + 1)} list="tl-lang" placeholder="To" value={l.target_lang} onChange={setL(i, 'target_lang')} />
+                <input aria-label={'Service ' + (i + 1)} list="tl-service" placeholder="Service" value={l.service} onChange={setL(i, 'service')} required />
+                <input aria-label={'Unit ' + (i + 1)} list="tl-unit" placeholder="Unit" value={l.unit} onChange={setL(i, 'unit')} required />
+                <input aria-label={'Volume ' + (i + 1)} inputMode="decimal" placeholder="Volume" value={l.volume} onChange={setL(i, 'volume')} />
+                <input aria-label={'Rate ' + (i + 1)} inputMode="decimal" placeholder={l.kind === 'in_house' ? 'Rate (optional)' : 'Rate'} value={l.rate} onChange={setL(i, 'rate')} />
+                <b className="line-total">{money(num(l.rate) * num(l.volume), false, task.currency)}</b>
+                <button type="button" className="x" aria-label={'Remove line ' + (i + 1)} onClick={() => setV((o) => ({ ...o, lines: o.lines.filter((_, j) => j !== i) }))}>×</button>
+              </div>
+            ))}
+            <div className="row-btns">
+              {TASK_LINE_KINDS.map((k) => (
+                <button type="button" key={k.id} className="btn ghost small" onClick={() => setV((o) => {
+                  const nl = blank(k.id);
+                  if (k.id === 'vendor') nl.rate = suggest(nl);
+                  return { ...o, lines: [...o.lines, nl] };
+                })}>Add {k.label.toLowerCase()}</button>
+              ))}
+            </div>
+          </div>
+          <p className="hint full">In-house lines in words or hours are converted to translation-equivalent words using the productivity list (an admin can change it under Lists). Only vendor and over-quota lines count as a cost.</p>
+        </>);
+      }}
     </FormModal>
   );
 }

@@ -19,6 +19,7 @@ export default function Lists() {
         {LOOKUP_KINDS.map((k) => <ListCard key={k.id} kind={k} items={data[k.id] || []} reload={reload} />)}
       </div>
       <TmSchemes />
+      <Productivity />
     </>
   );
 }
@@ -148,5 +149,57 @@ function SchemeForm({ scheme, onClose, onSaved }) {
         </>);
       }}
     </FormModal>
+  );
+}
+
+/** Words per hour for each service, compared with translation (250). Used to weight in-house work. */
+function Productivity() {
+  const { data, error, reload } = useLoad('productivity');
+  const toast = useToast();
+  const [row, setRow] = useState({ service: '', words_per_hour: '' });
+  const [editing, setEditing] = useState(null);
+  const [del, setDel] = useState(null);
+  async function save(e, id, v) {
+    e.preventDefault();
+    try {
+      await api(id ? 'productivity/' + id : 'productivity', { method: id ? 'PATCH' : 'POST', body: v });
+      id ? setEditing(null) : setRow({ service: '', words_per_hour: '' });
+      reload();
+    } catch (err) { toast(err.message, 'bad'); }
+  }
+  return (
+    <section className="card">
+      <h2>Productivity</h2>
+      <p className="muted small">Words per hour for each service. In-house work is converted to translation-equivalent words: words ÷ words per hour × 250, and hours × 250. Translation is 250 words per hour.</p>
+      {!data ? <Loading error={error} onRetry={reload} /> : (
+        <ul className="lookup-list">
+          {data.map((p) => (
+            <li key={p.id}>
+              {editing?.id === p.id ? (
+                <form className="inline-form" onSubmit={(e) => save(e, p.id, editing)}>
+                  <input aria-label="Service" value={editing.service} onChange={(e) => setEditing({ ...editing, service: e.target.value })} required maxLength={80} />
+                  <input aria-label="Words per hour" className="num-input" inputMode="decimal" value={editing.words_per_hour} onChange={(e) => setEditing({ ...editing, words_per_hour: e.target.value })} required />
+                  <button className="btn small">Save</button>
+                  <button type="button" className="link" onClick={() => setEditing(null)}>Cancel</button>
+                </form>
+              ) : (<>
+                <span>{p.service} <small className="muted">· {Number(p.words_per_hour)} words/hour · 1,000 words = {Math.round(1000 / p.words_per_hour * 250).toLocaleString()} weighted</small></span>
+                <span className="row-actions">
+                  <button className="link" onClick={() => setEditing({ id: p.id, service: p.service, words_per_hour: String(Number(p.words_per_hour)) })}>Edit</button>
+                  <button className="link danger-text" onClick={() => setDel(p)}>Delete</button>
+                </span>
+              </>)}
+            </li>
+          ))}
+        </ul>
+      )}
+      <form className="inline-form add" onSubmit={(e) => save(e, null, row)}>
+        <input aria-label="New service" placeholder="Service, e.g. Editing" value={row.service} onChange={(e) => setRow({ ...row, service: e.target.value })} required maxLength={80} />
+        <input aria-label="Words per hour" className="num-input" placeholder="Words/hour" inputMode="decimal" value={row.words_per_hour} onChange={(e) => setRow({ ...row, words_per_hour: e.target.value })} required />
+        <button className="btn small">Add</button>
+      </form>
+      {del && <Confirm title={`Delete ${del.service}?`} text="In-house lines for this service will be weighted like translation from now on. Saved lines keep their numbers."
+        onClose={() => setDel(null)} onConfirm={async () => { await api('productivity/' + del.id, { method: 'DELETE' }); reload(); }} />}
+    </section>
   );
 }

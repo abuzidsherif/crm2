@@ -14,7 +14,7 @@ export default function VendorDetail({ id }) {
   if (!v) return (<><a className="back" href="#/vendors">← All vendors</a><Loading error={error} onRetry={reload} /></>);
 
   const live = v.tasks.filter((t) => t.status !== 'cancelled');
-  const open = live.filter((t) => t.status === 'todo' || t.status === 'in_progress');
+  const open = live.filter((t) => ['todo', 'in_progress', 'on_hold'].includes(t.status));
   // Totals per currency, since projects can be in different currencies.
   const paid = {};
   live.forEach((t) => { if (t.vendor_cost != null) paid[t.currency] = (paid[t.currency] || 0) + Number(t.vendor_cost); });
@@ -101,10 +101,10 @@ export default function VendorDetail({ id }) {
                 {v.tasks.map((t) => (
                   <tr key={t.id}>
                     <td data-l="Project"><a href={'#/projects/' + t.project_id}><b>#{t.project_no}</b>{t.project_title ? ' ' + t.project_title : ''}</a><small className="block muted">{t.client_name}</small></td>
-                    <td data-l="Task">{t.task_type}{t.source_lang && <small className="block muted">{t.source_lang} → {t.target_lang}</small>}</td>
+                    <td data-l="Task"><a href={'#/tasks/' + t.id}>{t.title || t.task_type}</a>{t.source_lang && <small className="block muted">{t.source_lang} → {t.target_lang}</small>}</td>
                     <td data-l="Due">{t.due_date ? date(t.due_date) : <span className="muted">—</span>}</td>
                     <td data-l="Status"><span className={'badge ts-' + t.status}>{taskStatusLabel(t.status)}</span></td>
-                    <td data-l="Cost" className="num">{t.vendor_cost != null ? <>{money(t.vendor_cost, false, t.currency)}<small className="block muted">{Number(t.vendor_volume).toLocaleString()} × {Number(t.vendor_rate)}{t.vendor_unit ? '/' + t.vendor_unit : ''}</small></> : <span className="muted">—</span>}</td>
+                    <td data-l="Cost" className="num">{t.vendor_cost != null ? <>{money(t.vendor_cost, false, t.currency)}{t.lines_summary && <small className="block muted">{t.lines_summary}</small>}</> : <span className="muted">—</span>}</td>
                     <td data-l="Rating">{t.rating ? <span className="stars-read">{stars(t.rating)}</span> : <span className="muted">—</span>}</td>
                   </tr>
                 ))}

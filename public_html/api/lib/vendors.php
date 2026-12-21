@@ -54,7 +54,7 @@ function vendors_list(): void
     $rows = q('SELECT v.id, v.name, v.company, v.vendor_type, v.status, v.email, v.mobile_phone, v.country, v.native_language, v.currency,
                       COALESCE(t.cnt, 0) AS task_count, COALESCE(t.open_cnt, 0) AS open_tasks, t.avg_rating, t.rated, t.last_task
                  FROM vendors v
-                 LEFT JOIN (SELECT vendor_id, COUNT(*) cnt, SUM(status IN ("todo","in_progress")) open_cnt,
+                 LEFT JOIN (SELECT vendor_id, COUNT(*) cnt, SUM(status IN ("todo","in_progress","on_hold")) open_cnt,
                                    ROUND(AVG(rating), 1) avg_rating, COUNT(rating) rated, MAX(due_date) last_task
                               FROM project_tasks WHERE vendor_id IS NOT NULL AND status <> "cancelled" GROUP BY vendor_id) t ON t.vendor_id = v.id
                 ORDER BY v.name')->fetchAll();
@@ -84,7 +84,8 @@ function vendors_get(int $id): void
     $args = [$id];
     $where = '';
     if (!sees_all()) { $where = ' AND (c.owner_id = ? OR p.manager_id = ? OR t.assignee_user_id = ?)'; array_push($args, $u['id'], $u['id'], $u['id']); }
-    $v['tasks'] = q("SELECT t.id, t.task_type, t.source_lang, t.target_lang, t.due_date, t.status, t.vendor_unit, t.vendor_rate, t.vendor_volume,
+    $v['tasks'] = q("SELECT t.id, t.task_type, t.source_lang, t.target_lang, t.due_date, t.status, t.title,
+                            (SELECT GROUP_CONCAT(CONCAT(FORMAT(volume, 0), ' ', unit, ' × ', TRIM(TRAILING '.' FROM TRIM(TRAILING '0' FROM rate))) SEPARATOR ' + ') FROM task_services ts WHERE ts.task_id = t.id AND ts.kind IN ('vendor','over_quota')) AS lines_summary,
                             t.vendor_cost, t.rating, p.id AS project_id, p.project_no, p.title AS project_title, p.currency, c.name AS client_name
                        FROM project_tasks t JOIN projects p ON p.id = t.project_id JOIN clients c ON c.id = p.client_id
                       WHERE t.vendor_id = ?$where ORDER BY t.due_date DESC, t.id DESC LIMIT 500", $args)->fetchAll();

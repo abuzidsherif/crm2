@@ -5,11 +5,12 @@ if (!defined('CRM')) { http_response_code(404); exit; }
 
 /* Tasks inside a project. Who may see or change them follows the project's client. */
 
-const TASK_STATUSES = ['todo', 'in_progress', 'done', 'cancelled'];
+const TASK_STATUSES = ['todo', 'in_progress', 'on_hold', 'done', 'cancelled'];
+const TASK_LINE_KINDS = ['vendor', 'in_house', 'over_quota'];
 
 function task_overdue(array $t, string $tz): bool
 {
-    if (!in_array($t['status'], ['todo', 'in_progress'], true) || empty($t['due_date'])) return false;
+    if (!in_array($t['status'], ['todo', 'in_progress', 'on_hold'], true) || empty($t['due_date'])) return false;
     try {
         $zone = new DateTimeZone($tz ?: 'UTC');
         return new DateTime($t['due_date'] . ' ' . ($t['due_time'] ?: '23:59:59'), $zone) < new DateTime('now', $zone);
@@ -21,10 +22,11 @@ function task_overdue(array $t, string $tz): bool
 /** All tasks of a project, open ones first by due date. */
 function project_tasks(int $projectId, string $tz): array
 {
-    $rows = q("SELECT t.*, u.name AS assignee_user_name, v.name AS vendor_name
+    $rows = q("SELECT t.*, u.name AS assignee_user_name, v.name AS vendor_name,
+                      (SELECT SUM(weighted_volume) FROM task_services ts WHERE ts.task_id = t.id) AS weighted_words
                  FROM project_tasks t LEFT JOIN users u ON u.id = t.assignee_user_id LEFT JOIN vendors v ON v.id = t.vendor_id
                 WHERE t.project_id = ?
-                ORDER BY FIELD(t.status, 'in_progress', 'todo', 'done', 'cancelled'), t.due_date IS NULL, t.due_date, t.due_time, t.id",
+                ORDER BY FIELD(t.status, 'in_progress', 'todo', 'on_hold', 'done', 'cancelled'), t.due_date IS NULL, t.due_date, t.due_time, t.id",
               [$projectId])->fetchAll();
     foreach ($rows as &$t) $t['overdue'] = task_overdue($t, $tz);
     return $rows;
@@ -34,6 +36,11 @@ function task_fields(array $in, bool $partial): array
 {
     $map = [
         'task_type'   => fn() => str_field($in, 'task_type', 'Task', true, 80),
+        'title'       => fn() => str_field($in, 'title', 'Task name', false, 200),
+        'work_mode'   => fn() => enum_field($in, 'work_mode', ['freelance', 'in_house'], 'Task type', 'freelance'),
+        'start_date'  => fn() => date_field($in, 'start_date', 'Start date'),
+        'start_time'  => fn() => time_field($in, 'start_time', 'Start time'),
+        'instructions' => fn() => str_field($in, 'instructions', 'Instructions', false, 20000),
         'source_lang' => fn() => str_field($in, 'source_lang', 'Source language', false, 60),
         'target_lang' => fn() => str_field($in, 'target_lang', 'Target language', false, 60),
         'assignee_name' => fn() => str_field($in, 'assignee_name', 'Assignee', false, 160),
@@ -51,9 +58,6 @@ function task_fields(array $in, bool $partial): array
             if (!q('SELECT 1 FROM vendors WHERE id = ?', [$id])->fetch()) json_fail('That vendor no longer exists.', 422);
             return $id;
         },
-        'vendor_unit'   => fn() => str_field($in, 'vendor_unit', 'Vendor price unit', false, 30),
-        'vendor_rate'   => fn() => rate_field($in, 'vendor_rate', 'Vendor rate'),
-        'vendor_volume' => fn() => money_field($in, 'vendor_volume', 'Vendor volume', false),
         'rating' => function () use ($in) {
             $r = $in['rating'] ?? null;
             if ($r === null || $r === '' || (string) $r === '0') return null;
@@ -79,14 +83,72 @@ function task_fields(array $in, bool $partial): array
     return $out;
 }
 
-/** What we pay the vendor: rate × volume, using the stored value for whichever wasn't sent. */
-function task_vendor_cost(array $f, ?array $old = null): array
+/** Productivity: words per hour per service, compared with translation at 250. */
+function productivity_map(): array
 {
-    if (!array_key_exists('vendor_rate', $f) && !array_key_exists('vendor_volume', $f)) return $f;
-    $rate = array_key_exists('vendor_rate', $f) ? $f['vendor_rate'] : ($old['vendor_rate'] ?? null);
-    $vol  = array_key_exists('vendor_volume', $f) ? $f['vendor_volume'] : ($old['vendor_volume'] ?? null);
-    $f['vendor_cost'] = $rate !== null && $vol !== null ? round((float) $rate * (float) $vol, 2) : null;
-    return $f;
+    $m = [];
+    foreach (q('SELECT service, words_per_hour FROM productivity')->fetchAll() as $r) $m[mb_strtolower($r['service'])] = (float) $r['words_per_hour'];
+    return $m;
+}
+
+/** Translation-equivalent words for in-house work: words ÷ words-per-hour × 250, hours × 250. */
+function weighted_volume(string $service, string $unit, float $volume, array $prod): ?float
+{
+    $u = mb_strtolower($unit);
+    if ($u === 'hour' || $u === 'hours') return round($volume * 250, 2);
+    if (!str_contains($u, 'word')) return null;               // pages, minutes…: no fair conversion
+    $wph = $prod[mb_strtolower($service)] ?? 250.0;
+    return $wph > 0 ? round($volume / $wph * 250, 2) : null;
+}
+
+/** Service lines of a task, or null when not sent. Cost = rate × volume. */
+function task_services_field(array $in): ?array
+{
+    if (!array_key_exists('services', $in)) return null;
+    if (!is_array($in['services'])) json_fail('Services are invalid.', 422);
+    $prod = productivity_map();
+    $lines = [];
+    foreach ($in['services'] as $i => $l) {
+        $n = $i + 1;
+        $row = [
+            'kind'    => in_array($l['kind'] ?? 'vendor', TASK_LINE_KINDS, true) ? $l['kind'] ?? 'vendor' : json_fail("Line $n has an unknown type.", 422),
+            'source'  => mb_substr(trim((string) ($l['source_lang'] ?? '')), 0, 60),
+            'target'  => mb_substr(trim((string) ($l['target_lang'] ?? '')), 0, 60),
+            'service' => mb_substr(trim((string) ($l['service'] ?? '')), 0, 80),
+            'unit'    => mb_substr(trim((string) ($l['unit'] ?? '')), 0, 30),
+        ];
+        if ($row['service'] === '' && $row['unit'] === '' && ($l['rate'] ?? '') === '' && ($l['volume'] ?? '') === '') continue;
+        if ($row['service'] === '') json_fail("Line $n needs a service, such as Translation.", 422);
+        if ($row['unit'] === '') json_fail("Line $n needs a unit, such as Word.", 422);
+        if (($row['source'] === '') !== ($row['target'] === '')) json_fail("Line $n needs both languages, or neither.", 422);
+        $rate = rate_field($l, 'rate', "Rate on line $n") ?? '0';
+        $vol = money_field($l, 'volume', "Volume on line $n", false) ?? '0';
+        $row['rate'] = $rate;
+        $row['volume'] = $vol;
+        $row['cost'] = round((float) $rate * (float) $vol, 2);
+        $row['weighted'] = $row['kind'] === 'in_house' ? weighted_volume($row['service'], $row['unit'], (float) $vol, $prod) : null;
+        $lines[] = $row;
+    }
+    if (count($lines) > 50) json_fail('A task can have at most 50 lines.', 422);
+    return $lines;
+}
+
+function save_task_services(int $taskId, array $lines): void
+{
+    q('DELETE FROM task_services WHERE task_id = ?', [$taskId]);
+    foreach ($lines as $pos => $l) {
+        q('INSERT INTO task_services (task_id, kind, position, source_lang, target_lang, service, unit, rate, volume, cost, weighted_volume)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [$taskId, $l['kind'], $pos, $l['source'] ?: null, $l['target'] ?: null, $l['service'], $l['unit'], $l['rate'], $l['volume'], $l['cost'], $l['weighted']]);
+    }
+    task_refresh_cost($taskId);
+}
+
+/** What the task costs us: vendor lines plus paid over-quota work (normal in-house work is salaried). */
+function task_refresh_cost(int $taskId): void
+{
+    q('UPDATE project_tasks SET vendor_cost = (SELECT IF(COUNT(*) = 0, NULL, SUM(cost)) FROM task_services
+                                                WHERE task_id = ? AND kind IN ("vendor", "over_quota")) WHERE id = ?', [$taskId, $taskId]);
 }
 
 /** Whether the current user may fully edit this task's project (client owner or admin). */
@@ -104,13 +166,88 @@ function is_task_helper(array $t): bool
     return (int) q('SELECT manager_id FROM projects WHERE id = ?', [$t['project_id']])->fetchColumn() === $me;
 }
 
-function visible_task(int $id, bool $statusOnly = false): array
+/** $helperOk: the assignee and the project manager may also view, change the status and comment. */
+function visible_task(int $id, bool $helperOk = false): array
 {
     $t = q('SELECT * FROM project_tasks WHERE id = ?', [$id])->fetch();
     if (!$t) json_fail('Task not found.', 404);
     if (can_edit_task_project($t)) return $t;
-    if ($statusOnly && is_task_helper($t)) return $t;
+    if ($helperOk && is_task_helper($t)) return $t;
     json_fail('Task not found.', 404);
+}
+
+function tasks_get(int $id): void
+{
+    visible_task($id, true);
+    $t = q("SELECT t.*, u.name AS assignee_user_name, v.name AS vendor_name, v.email AS vendor_email, p.project_no, p.title AS project_title,
+                   p.time_zone, p.currency, p.manager_id, m.name AS manager_name, p.client_id, c.name AS client_name, cb.name AS created_by_name
+              FROM project_tasks t JOIN projects p ON p.id = t.project_id JOIN clients c ON c.id = p.client_id
+              LEFT JOIN users u ON u.id = t.assignee_user_id LEFT JOIN vendors v ON v.id = t.vendor_id
+              LEFT JOIN users m ON m.id = p.manager_id LEFT JOIN users cb ON cb.id = t.created_by
+             WHERE t.id = ?", [$id])->fetch();
+    $t['currency'] = $t['currency'] ?: cfg('currency', 'USD');
+    $t['overdue'] = task_overdue($t, $t['time_zone']);
+    $t['can_edit'] = can_edit_task_project($t);
+    $t['services'] = q('SELECT * FROM task_services WHERE task_id = ? ORDER BY position, id', [$id])->fetchAll();
+    $t['project_services'] = q('SELECT source_lang, target_lang, service, price_unit, rate, volume FROM project_services WHERE project_id = ? ORDER BY position', [$t['project_id']])->fetchAll();
+    $t['tm_analyses'] = array_values(array_filter(project_tm_list((int) $t['project_id']), fn($a) => (int) $a['task_id'] === $id));
+    $me = current_user()['id'];
+    $t['comments'] = q('SELECT tc.*, u.name AS author_name FROM task_comments tc LEFT JOIN users u ON u.id = tc.author_id
+                         WHERE tc.task_id = ? ORDER BY tc.created_at, tc.id', [$id])->fetchAll();
+    foreach ($t['comments'] as &$c) $c['can_delete'] = is_admin() || (int) $c['author_id'] === $me;
+    json_out($t);
+}
+
+function task_comments_create(int $taskId): void
+{
+    require_login();
+    visible_task($taskId, true);
+    $body = str_field(body(), 'body', 'Comment', true, 10000);
+    q('INSERT INTO task_comments (task_id, body, author_id) VALUES (?, ?, ?)', [$taskId, $body, current_user()['id']]);
+    json_out(['id' => (int) db()->lastInsertId()], 201);
+}
+
+function task_comments_delete(int $id): void
+{
+    require_login();
+    $c = q('SELECT * FROM task_comments WHERE id = ?', [$id])->fetch();
+    if (!$c) json_fail('Not found.', 404);
+    visible_task((int) $c['task_id'], true);
+    if (!is_admin() && (int) $c['author_id'] !== current_user()['id']) json_fail('Only the person who wrote a comment, or an admin, can delete it.', 403);
+    q('DELETE FROM task_comments WHERE id = ?', [$id]);
+    json_out(['ok' => true]);
+}
+
+/* ---------- Productivity (admin) ---------- */
+
+function productivity_list(): void
+{
+    require_login();
+    json_out(q('SELECT id, service, words_per_hour FROM productivity ORDER BY service')->fetchAll());
+}
+
+function productivity_save(?int $id): void
+{
+    require_admin();
+    $in = body();
+    $service = str_field($in, 'service', 'Service', true, 80);
+    $wph = str_replace([',', ' '], '', (string) ($in['words_per_hour'] ?? ''));
+    if (!is_numeric($wph) || (float) $wph <= 0 || (float) $wph > 100000) json_fail('Words per hour must be a positive number.', 422);
+    $dup = q('SELECT id FROM productivity WHERE service = ?', [$service])->fetchColumn();
+    if ($dup && (int) $dup !== $id) json_fail("$service is already in the list.", 422);
+    if ($id === null) {
+        q('INSERT INTO productivity (service, words_per_hour) VALUES (?, ?)', [$service, $wph]);
+        json_out(['id' => (int) db()->lastInsertId()], 201);
+    }
+    q('UPDATE productivity SET service = ?, words_per_hour = ? WHERE id = ?', [$service, $wph, $id]);
+    json_out(['ok' => true]);
+}
+
+function productivity_delete(int $id): void
+{
+    require_admin();
+    q('DELETE FROM productivity WHERE id = ?', [$id]);
+    json_out(['ok' => true]);
 }
 
 /** Every task the user can see, across projects, for the Tasks page. */
@@ -123,7 +260,8 @@ function tasks_list(): void
         $where = 'WHERE (c.owner_id = ? OR t.assignee_user_id = ? OR p.manager_id = ?)';
         $args = [$u['id'], $u['id'], $u['id']];
     }
-    $rows = q("SELECT t.*, u.name AS assignee_user_name, vd.name AS vendor_name, p.project_no, p.title AS project_title, p.time_zone,
+    $rows = q("SELECT t.*, u.name AS assignee_user_name, vd.name AS vendor_name,
+                      (SELECT SUM(weighted_volume) FROM task_services ts WHERE ts.task_id = t.id) AS weighted_words, p.project_no, p.title AS project_title, p.time_zone,
                       p.manager_id, m.name AS manager_name, p.client_id, c.name AS client_name, c.owner_id
                  FROM project_tasks t
                  JOIN projects p ON p.id = t.project_id
@@ -149,14 +287,19 @@ function tasks_create(): void
     $in = body();
     $projectId = (int) ($in['project_id'] ?? 0);
     visible_project($projectId, true);
-    $f = task_vendor_cost(task_fields($in, false));
+    $f = task_fields($in, false);
+    $services = task_services_field($in);
     $f['project_id']   = $projectId;
     $f['created_by']   = $u['id'];
     $f['completed_at'] = $f['status'] === 'done' ? date('Y-m-d H:i:s') : null;
     $cols  = implode(', ', array_keys($f));
     $marks = implode(', ', array_fill(0, count($f), '?'));
+    db()->beginTransaction();
     q("INSERT INTO project_tasks ($cols) VALUES ($marks)", array_values($f));
-    json_out(['id' => (int) db()->lastInsertId()], 201);
+    $id = (int) db()->lastInsertId();
+    if ($services) save_task_services($id, $services);
+    db()->commit();
+    json_out(['id' => $id], 201);
 }
 
 function tasks_update(int $id): void
@@ -165,13 +308,18 @@ function tasks_update(int $id): void
     $in = body();
     $statusOnly = array_keys($in) === ['status'];
     $t = visible_task($id, $statusOnly);
-    $f = task_vendor_cost(task_fields($in, true), $t);
+    $f = task_fields($in, true);
+    $services = $statusOnly ? null : task_services_field($in);
     if (isset($f['status']) && $f['status'] !== $t['status']) {
         $f['completed_at'] = $f['status'] === 'done' ? date('Y-m-d H:i:s') : null;
     }
-    if (!$f) json_out(['ok' => true]);
-    $sets = implode(', ', array_map(fn($k) => "$k = ?", array_keys($f)));
-    q("UPDATE project_tasks SET $sets WHERE id = ?", [...array_values($f), $id]);
+    db()->beginTransaction();
+    if ($f) {
+        $sets = implode(', ', array_map(fn($k) => "$k = ?", array_keys($f)));
+        q("UPDATE project_tasks SET $sets WHERE id = ?", [...array_values($f), $id]);
+    }
+    if ($services !== null) save_task_services($id, $services);
+    db()->commit();
     json_out(['ok' => true]);
 }
 

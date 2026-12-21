@@ -135,7 +135,7 @@ export default function ProjectDetail({ id }) {
                               catch (err) { toast(err.message, 'bad'); }
                             }} />
                         </td>
-                        <td data-l="Task"><b>{t.task_type}</b>{t.notes && <small className="block muted">{t.notes}</small>}</td>
+                        <td data-l="Task"><a href={'#/tasks/' + t.id} onClick={(e) => e.stopPropagation()}><b>{t.title || t.task_type}</b></a>{t.title && <small className="block muted">{t.task_type}</small>}{t.work_mode === 'in_house' && <span className="badge small-badge">In-house</span>}{Number(t.weighted_words) > 0 && <small className="block muted">{Number(t.weighted_words).toLocaleString()} weighted words</small>}{t.notes && <small className="block muted">{t.notes}</small>}</td>
                         <td data-l="Language pair">{t.source_lang ? `${t.source_lang} → ${t.target_lang}` : <span className="muted">—</span>}</td>
                         <td data-l="Assigned to">{t.vendor_id ? <><a href={'#/vendors/' + t.vendor_id} onClick={(e) => e.stopPropagation()}>{t.vendor_name}</a>{t.vendor_cost != null && <small className="block muted">Cost {money(t.vendor_cost, false, p.currency)}</small>}</>
                           : t.assignee_user_name || t.assignee_name || <span className="muted">Not assigned</span>}{t.assignee_name && <small className="block muted">External</small>}</td>

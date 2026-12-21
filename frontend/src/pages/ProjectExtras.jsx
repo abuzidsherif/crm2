@@ -7,7 +7,7 @@ const n = (v) => Number(String(v ?? '').replace(/[,\s%]/g, '')) || 0;
 const fmt = (v, d = 2) => Number(v).toLocaleString(undefined, { maximumFractionDigits: d });
 
 /* ---------- TM analysis tab ---------- */
-export function TmTab({ p, reload }) {
+export function TmTab({ p, reload, endpoint }) {
   const [adding, setAdding] = useState(false);
   const [del, setDel] = useState(null);
   return (
@@ -50,14 +50,14 @@ export function TmTab({ p, reload }) {
           </div>
         </div>
       ))}
-      {adding && <TmForm p={p} onClose={() => setAdding(false)} onSaved={reload} />}
+      {adding && <TmForm p={p} endpoint={endpoint || 'projects/' + p.id + '/tm'} onClose={() => setAdding(false)} onSaved={reload} />}
       {del && <Confirm title="Delete this TM analysis?" text="The analysis is removed. Service lines already added from it stay on the project."
         onClose={() => setDel(null)} onConfirm={async () => { await api('tm/' + del.id, { method: 'DELETE' }); reload(); }} />}
     </>
   );
 }
 
-function TmForm({ p, onClose, onSaved }) {
+function TmForm({ p, endpoint, onClose, onSaved }) {
   const [schemes, setSchemes] = useState(null);
   useEffect(() => { api('tm-schemes').then(setSchemes).catch(() => setSchemes([])); }, []);
   const pairs = useMemo(() => {
@@ -78,7 +78,7 @@ function TmForm({ p, onClose, onSaved }) {
       submitLabel="Save analysis"
       onClose={onClose}
       onSubmit={async (v) => {
-        await api('projects/' + p.id + '/tm', { method: 'POST', body: {
+        await api(endpoint, { method: 'POST', body: {
           scheme_name: v.scheme, source_lang: v.source_lang, target_lang: v.target_lang, base_rate: v.base_rate,
           bands: v.bands, add_service: v.add_service, service: v.service } });
         onSaved();
@@ -135,7 +135,7 @@ function TmForm({ p, onClose, onSaved }) {
             </div>
           </div>
           <p className="total-line full">Cost: <b>{money(weighted * n(v.base_rate), false, p.currency)}</b> <small className="muted">({fmt(weighted)} weighted words × {v.base_rate || 0})</small></p>
-          <label className="check full"><input type="checkbox" checked={v.add_service} onChange={set('add_service')} /> Also add it to the project's services as a line (unit: weighted word)</label>
+          <label className="check full"><input type="checkbox" checked={v.add_service} onChange={set('add_service')} /> Also add it as a {endpoint.startsWith('tasks/') ? "line on this task" : "line in the project's services"} (unit: weighted word)</label>
           {v.add_service && <Field label="Service name"><input list="tm-service-options" value={v.service} onChange={set('service')} maxLength={80} /></Field>}
         </>);
       }}

@@ -82,7 +82,7 @@ function project_tm_list(int $projectId): array
     return $rows;
 }
 
-function project_tm_create(int $projectId): void
+function project_tm_create(int $projectId, ?array $task = null): void
 {
     $u = require_login();
     visible_project($projectId, true);
@@ -99,12 +99,21 @@ function project_tm_create(int $projectId): void
     if ($words === 0) json_fail('Enter the word count for at least one match band.', 422);
 
     db()->beginTransaction();
-    q('INSERT INTO project_tm_analyses (project_id, scheme_name, source_lang, target_lang, base_rate, bands, total_words, weighted_words, total, created_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [$projectId, $scheme, $from, $to, $rate, json_encode($bands, JSON_UNESCAPED_UNICODE), $words, $weighted, $total, $u['id']]);
+    q('INSERT INTO project_tm_analyses (project_id, task_id, scheme_name, source_lang, target_lang, base_rate, bands, total_words, weighted_words, total, created_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [$projectId, $task ? (int) $task['id'] : null, $scheme, $from, $to, $rate, json_encode($bands, JSON_UNESCAPED_UNICODE), $words, $weighted, $total, $u['id']]);
     $id = (int) db()->lastInsertId();
     // Optionally add it to the project's services: volume = weighted words, so cost = the analysis total.
-    if (!empty($in['add_service'])) {
+    if (!empty($in['add_service']) && $task) {
+        // On a task: a vendor line (or in-house line) paid per weighted word.
+        $pos = (int) q('SELECT COALESCE(MAX(position), -1) + 1 FROM task_services WHERE task_id = ?', [$task['id']])->fetchColumn();
+        $service = str_field($in, 'service', 'Service', false, 80) ?? $task['task_type'];
+        $kind = $task['work_mode'] === 'in_house' ? 'in_house' : 'vendor';
+        q('INSERT INTO task_services (task_id, kind, position, source_lang, target_lang, service, unit, rate, volume, cost, weighted_volume)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [$task['id'], $kind, $pos, $from, $to, $service, 'Weighted word', $rate, $weighted, $total,
+           $kind === 'in_house' ? $weighted : null]);
+        task_refresh_cost((int) $task['id']);
+    } elseif (!empty($in['add_service'])) {
         $pos = (int) q('SELECT COALESCE(MAX(position), -1) + 1 FROM project_services WHERE project_id = ?', [$projectId])->fetchColumn();
         $service = str_field($in, 'service', 'Service', false, 80) ?? 'Translation';
         q('INSERT INTO project_services (project_id, position, source_lang, target_lang, service, price_unit, rate, volume, cost)
@@ -175,4 +184,11 @@ function sample_data_remove(): void
     $n = q('DELETE FROM clients WHERE is_sample = 1')->rowCount();   // their contacts, deals, projects and tasks go with them
     $v = q('DELETE FROM vendors WHERE is_sample = 1')->rowCount();
     json_out(['removed' => $n, 'vendors_removed' => $v]);
+}
+
+function task_tm_create(int $taskId): void
+{
+    require_login();
+    $t = visible_task($taskId);
+    project_tm_create((int) $t['project_id'], $t);
 }
