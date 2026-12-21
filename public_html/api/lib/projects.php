@@ -105,6 +105,7 @@ function project_fields(array $in, bool $partial, ?array $existing = null): arra
         'client_contact' => fn() => str_field($in, 'client_contact', 'Client contact', false, 160),
         'purchase_order' => fn() => str_field($in, 'purchase_order', 'Purchase order', false, 100),
         'industry'       => fn() => str_field($in, 'industry', 'Industry', false, 120),
+        'work_type'      => fn() => str_field($in, 'work_type', 'Work type', false, 120),
         'invoice_no'     => fn() => str_field($in, 'invoice_no', 'Invoice number', false, 60),
         'instructions'   => fn() => str_field($in, 'instructions', 'Instructions', false, 20000),
         'start_date'     => fn() => date_field($in, 'start_date', 'Starting date'),

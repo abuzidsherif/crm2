@@ -198,6 +198,8 @@ function clients_get(int $id): void
         q(QUOTE_SELECT . ' WHERE q.client_id = ? ORDER BY FIELD(q.status,"draft","sent","negotiation","accepted","rejected"), q.issue_date DESC, q.id DESC', [$id])->fetchAll());
     $c['projects'] = array_map('project_row',
         q(project_select() . ' WHERE p.client_id = ? ORDER BY p.project_no DESC', [$id])->fetchAll());
+    $c['payment_methods'] = q('SELECT p.*, u.name AS created_by_name FROM client_payment_methods p LEFT JOIN users u ON u.id = p.created_by
+                                 WHERE p.client_id = ? ORDER BY p.is_default DESC, p.id', [$id])->fetchAll();
     $c['main_currency'] = cfg('currency', 'USD');
     $people = [$c['owner_id'], $c['created_by']];
     $c['can_edit'] = in_scope(perm('clients', 'edit'), $people) || share_ok('client', $id, true);
@@ -261,5 +263,54 @@ function clients_delete(int $id): void
     q('DELETE FROM record_shares WHERE record_type = "client" AND record_id = ?', [$id]);
     audit('delete', "Deleted the client {$c['name']}");
     documents_sweep();
+    json_out(['ok' => true]);
+}
+
+
+/* ---------- How a client pays (bank transfer, PayPal and so on, with details) ---------- */
+
+function client_payments_create(int $clientId): void
+{
+    visible_client($clientId, true);
+    $in = body();
+    $method = str_field($in, 'method', 'Payment method', true, 120);
+    $details = str_field($in, 'details', 'Details', false, 2000);
+    $default = !empty($in['is_default']) || !q('SELECT 1 FROM client_payment_methods WHERE client_id = ?', [$clientId])->fetchColumn();
+    db()->beginTransaction();
+    if ($default) q('UPDATE client_payment_methods SET is_default = 0 WHERE client_id = ?', [$clientId]);
+    q('INSERT INTO client_payment_methods (client_id, method, details, is_default, created_by) VALUES (?, ?, ?, ?, ?)',
+      [$clientId, $method, $details, $default ? 1 : 0, current_user()['id']]);
+    $id = (int) db()->lastInsertId();
+    db()->commit();
+    json_out(['id' => $id], 201);
+}
+
+function client_payment_row(int $id): array
+{
+    $p = q('SELECT * FROM client_payment_methods WHERE id = ?', [$id])->fetch();
+    if (!$p) json_fail('Not found.', 404);
+    visible_client((int) $p['client_id'], true);
+    return $p;
+}
+
+function client_payments_update(int $id): void
+{
+    $p = client_payment_row($id);
+    $in = body();
+    $method = array_key_exists('method', $in) ? str_field($in, 'method', 'Payment method', true, 120) : $p['method'];
+    $details = array_key_exists('details', $in) ? str_field($in, 'details', 'Details', false, 2000) : $p['details'];
+    db()->beginTransaction();
+    if (!empty($in['is_default'])) q('UPDATE client_payment_methods SET is_default = 0 WHERE client_id = ?', [$p['client_id']]);
+    q('UPDATE client_payment_methods SET method = ?, details = ?, is_default = ? WHERE id = ?',
+      [$method, $details, !empty($in['is_default']) ? 1 : (int) $p['is_default'], $id]);
+    db()->commit();
+    json_out(['ok' => true]);
+}
+
+function client_payments_delete(int $id): void
+{
+    $p = client_payment_row($id);
+    q('DELETE FROM client_payment_methods WHERE id = ?', [$id]);
+    if ((int) $p['is_default']) q('UPDATE client_payment_methods SET is_default = 1 WHERE client_id = ? ORDER BY id LIMIT 1', [$p['client_id']]);
     json_out(['ok' => true]);
 }

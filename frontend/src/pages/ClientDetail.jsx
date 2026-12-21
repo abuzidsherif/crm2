@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { api } from '../api.js';
-import { money, date, clientTypeLabel, websiteList, websiteLabel, leadStatusLabel, regionLabel, lookupName, mainCurrency } from '../format.js';
-import { Confirm, Loading, useLoad, useToast } from '../ui.jsx';
+import { money, date, clientTypeLabel, websiteList, websiteLabel, leadStatusLabel, regionLabel, lookupName, mainCurrency, PAYMENT_METHODS } from '../format.js';
+import { Confirm, Field, FormModal, Loading, useLoad, useToast } from '../ui.jsx';
 import { QuotesSection } from './Quotes.jsx';
 import { Documents, EmailComposer } from './Files.jsx';
 import { CasesSection } from './Cases.jsx';
@@ -127,6 +127,8 @@ export default function ClientDetail({ id }) {
         )}
       </section>
 
+      <PaymentMethods c={c} reload={reload} />
+
       <section className="card">
         <div className="card-head">
           <h2>Contacts</h2>
@@ -236,6 +238,62 @@ function Notes({ c, reload }) {
       )}
       {del && <Confirm title="Delete note?" text={`“${del.title}” will be removed.`} onClose={() => setDel(null)}
         onConfirm={async () => { await api('notes/' + del.id, { method: 'DELETE' }); reload(); }} />}
+    </section>
+  );
+}
+
+/** How the client pays: method, details (account, PayPal address, PO rules) and which one is the default. */
+function PaymentMethods({ c, reload }) {
+  const [edit, setEdit] = useState(null);
+  const [del, setDel] = useState(null);
+  const toast = useToast();
+  const items = c.payment_methods || [];
+  if (!c.can_edit && items.length === 0) return null;
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>How they pay</h2>
+        {c.can_edit && <button className="btn small ghost" onClick={() => setEdit({ method: PAYMENT_METHODS[0] || 'Bank transfer', details: '', is_default: items.length === 0 })}>Add payment method</button>}
+      </div>
+      {items.length === 0 ? <p className="muted">No payment methods recorded. Add how this client pays you, for example bank transfer with their reference rules.</p> : (
+        <ul className="pay-list">
+          {items.map((p) => (
+            <li key={p.id}>
+              <div>
+                <b>{p.method}</b> {+p.is_default === 1 && <span className="badge">Default</span>}
+                {p.details && <p className="pre small">{p.details}</p>}
+              </div>
+              {c.can_edit && (
+                <span className="row-actions">
+                  {+p.is_default !== 1 && <button className="link" onClick={async () => { await api('client-payments/' + p.id, { method: 'PATCH', body: { is_default: true } }); reload(); }}>Make default</button>}
+                  <button className="link" onClick={() => setEdit({ ...p, is_default: +p.is_default === 1 })}>Edit</button>
+                  <button className="link danger-text" onClick={() => setDel(p)}>Delete</button>
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {edit && (
+        <FormModal title={edit.id ? 'Edit payment method' : 'Add payment method'} initial={{ method: edit.method, details: edit.details || '', is_default: edit.is_default }}
+          onClose={() => setEdit(null)}
+          onSubmit={async (v) => {
+            await api(edit.id ? 'client-payments/' + edit.id : `clients/${c.id}/payments`, { method: edit.id ? 'PATCH' : 'POST', body: v });
+            toast('Payment method saved.'); reload();
+          }}>
+          {(v, set, setV) => (<>
+            <Field label="Method">
+              <select value={v.method} onChange={set('method')}>
+                {[...PAYMENT_METHODS, ...(v.method && !PAYMENT_METHODS.includes(v.method) ? [v.method] : [])].map((m) => <option key={m}>{m}</option>)}
+              </select>
+            </Field>
+            <label className="check"><input type="checkbox" checked={!!v.is_default} onChange={(e) => setV({ ...v, is_default: e.target.checked })} /><span>Default for this client</span></label>
+            <Field label="Details" full hint="Account, PayPal address, PO or reference rules, payment terms"><textarea rows={4} value={v.details} onChange={set('details')} maxLength={2000} /></Field>
+          </>)}
+        </FormModal>
+      )}
+      {del && <Confirm title={`Delete ${del.method}?`} text="This only removes it from the client's record." onClose={() => setDel(null)}
+        onConfirm={async () => { await api('client-payments/' + del.id, { method: 'DELETE' }); reload(); }} />}
     </section>
   );
 }

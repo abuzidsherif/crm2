@@ -79,6 +79,7 @@ export default function ProjectDetail({ id }) {
               <Info label="Status"><ProjectStatus p={p} /></Info>
               <Info label="Purchase order">{p.purchase_order}</Info>
               <Info label="Industry">{p.industry}</Info>
+              <Info label="Work type">{p.work_type}</Info>
               <Info label="Invoice number">{p.invoice_id ? <a href={'#/invoices/' + p.invoice_id}>{p.invoice_no}</a> : p.invoice_no}</Info>
             </dl>
             <dl className="info-grid four">

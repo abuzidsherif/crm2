@@ -89,6 +89,7 @@ export default function TaskDetail({ id }) {
         {tab === 'general' && (<>
           <dl className="info-grid">
             <Info label="Service">{t.task_type}</Info>
+            <Info label="Work type">{t.work_type || (t.project_work_type ? t.project_work_type + ' (project)' : '')}</Info>
             <Info label="Type">{t.work_mode === 'in_house' ? 'In-house' : 'Freelance'}</Info>
             <Info label={t.work_mode === 'in_house' ? 'Team member' : 'Vendor'}>{who}{t.vendor_email && <a className="block" href={'mailto:' + t.vendor_email}>{t.vendor_email}</a>}</Info>
             <Info label="Language pair">{t.source_lang && `${t.source_lang} → ${t.target_lang}`}</Info>

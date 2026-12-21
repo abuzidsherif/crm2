@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { api, setCsrf } from './api.js';
-import { setCurrency } from './format.js';
+import { setCurrency, applyLists, COUNTRIES, CURRENCIES } from './format.js';
 import { SessionCtx, allow } from './session.js';
 import { ToastProvider } from './ui.jsx';
 import Dashboard from './pages/Dashboard.jsx';
@@ -98,6 +98,7 @@ function App({ route }) {
   const [session, setSession] = useState(null); // null while loading
   const [fatal, setFatal] = useState('');
   const [searching, setSearching] = useState(false);
+  const [listsTick, setListsTick] = useState(0);   // re-render once the editable lists arrive
   useEffect(() => {
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearching(true); }
@@ -110,6 +111,7 @@ function App({ route }) {
   const apply = useCallback((s) => {
     setCsrf(s.csrf);
     setCurrency(s.currency);
+    if (s.user) api('lookups').then((l) => { applyLists(l); setListsTick((n) => n + 1); }).catch(() => {});
     document.title = (s.company || 'CRM') + ' CRM';
     setSession(s);
   }, []);
@@ -202,7 +204,9 @@ function App({ route }) {
               <button className="link" onClick={signOut}>Sign out</button>
             </div>
           </aside>
-          <main className="main">{body}</main>
+          <main className="main" data-lists={listsTick}>{body}</main>
+          <datalist id="dl-countries">{COUNTRIES.map((c) => <option key={c} value={c} />)}</datalist>
+          <datalist id="dl-currencies">{CURRENCIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}</datalist>
         </div>
         {searching && <SearchDialog onClose={() => setSearching(false)} />}
       </ToastProvider>

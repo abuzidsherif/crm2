@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from './api.js';
-import { TASK_LINE_KINDS, VENDOR_TYPES, VENDOR_STATUSES, PAYMENT_METHODS, stars, today, CLIENT_TYPES, LEAD_STATUSES, COMPANY_SIZES, REGIONS, LOOKUP_KINDS, LANGUAGES, PROJECT_STATUSES, SERVICES, PRICE_UNITS, INDUSTRIES, TASK_STATUSES, money, mainCurrency, timeZones, localTimeZone, hhmm } from './format.js';
+import { WORK_TYPES, SERVICE_UNITS, TASK_LINE_KINDS, VENDOR_TYPES, VENDOR_STATUSES, PAYMENT_METHODS, stars, today, CLIENT_TYPES, LEAD_STATUSES, COMPANY_SIZES, REGIONS, LOOKUP_KINDS, LANGUAGES, PROJECT_STATUSES, SERVICES, PRICE_UNITS, INDUSTRIES, TASK_STATUSES, money, mainCurrency, timeZones, localTimeZone, hhmm } from './format.js';
 import { Field, FormModal } from './ui.jsx';
 import { useSession, can } from './session.js';
 
@@ -150,7 +150,7 @@ export function ClientForm({ client, lead = false, onSaved, onClose }) {
         <h3 className="form-section full">Contact details</h3>
         <Field label="Email" hint="(general)"><input type="email" value={v.email} onChange={set('email')} /></Field>
         <Field label="Phone"><input type="tel" value={v.phone} onChange={set('phone')} /></Field>
-        <Field label="Country"><input value={v.country} onChange={set('country')} maxLength={80} /></Field>
+        <Field label="Country"><input list="dl-countries" value={v.country} onChange={set('country')} maxLength={80} /></Field>
         <Field label="Region">
           <select value={v.region} onChange={set('region')}>
             <option value="">Not set</option>
@@ -166,7 +166,7 @@ export function ClientForm({ client, lead = false, onSaved, onClose }) {
         <h3 className="form-section full">Address and billing</h3>
         <Field label="Address"><textarea rows={2} value={v.address} onChange={set('address')} maxLength={500} /></Field>
         <Field label="Billing address"><textarea rows={2} value={v.billing_address} onChange={set('billing_address')} maxLength={500} /></Field>
-        <Field label="Billing currency" hint="(3 letters)"><input value={v.currency} onChange={set('currency')} maxLength={3} placeholder={mainCurrency()} /></Field>
+        <Field label="Billing currency" hint="(3 letters)"><input list="dl-currencies" value={v.currency} onChange={set('currency')} maxLength={3} placeholder={mainCurrency()} /></Field>
         <div />
 
         <h3 className="form-section full">Services and rates</h3>
@@ -225,7 +225,7 @@ export function ContactForm({ clientId, contact, onSaved, onClose }) {
         <Field label="Name"><input value={v.name} onChange={set('name')} required maxLength={160} /></Field>
         <Field label="Job title"><input value={v.job_title} onChange={set('job_title')} maxLength={120} placeholder="e.g. Vendor manager" /></Field>
         <Field label="Email"><input type="email" value={v.email} onChange={set('email')} /></Field>
-        <Field label="Country"><input value={v.country} onChange={set('country')} maxLength={80} /></Field>
+        <Field label="Country"><input list="dl-countries" value={v.country} onChange={set('country')} maxLength={80} /></Field>
         <Field label="Mobile phone"><input type="tel" value={v.mobile_phone} onChange={set('mobile_phone')} /></Field>
         <Field label="Office phone"><input type="tel" value={v.office_phone} onChange={set('office_phone')} /></Field>
         <Field label="LinkedIn"><input value={v.linkedin} onChange={set('linkedin')} placeholder="linkedin.com/in/…" /></Field>
@@ -284,12 +284,12 @@ export function ProjectForm({ project, clientId, onSaved, onClose }) {
   const initial = project
     ? { ...project, title: project.title ?? '', manager_id: project.manager_id ?? '', client_contact: project.client_contact ?? '',
         contact_id: project.contact_id ?? (project.client_contact ? 'other' : ''),
-        purchase_order: project.purchase_order ?? '', industry: project.industry ?? '', invoice_no: project.invoice_no ?? '',
+        purchase_order: project.purchase_order ?? '', industry: project.industry ?? '', work_type: project.work_type ?? '', invoice_no: project.invoice_no ?? '',
         start_date: project.start_date ?? '', start_time: hhmm(project.start_time), due_date: project.due_date ?? '', due_time: hhmm(project.due_time),
         instructions: project.instructions ?? '', exchange_rate: trimNum(project.exchange_rate),
         services: project.services?.length ? project.services.map((l) => ({ ...l, rate: trimNum(l.rate), volume: trimNum(l.volume) })) : [blankLine()] }
     : { client_id: clientId ?? '', project_no: '', title: '', manager_id: user.id, client_contact: '', contact_id: '', status: 'new', purchase_order: '',
-        industry: '', invoice_no: '', start_date: today(), start_time: '', due_date: '', due_time: '', time_zone: localTimeZone(),
+        industry: '', work_type: '', invoice_no: '', start_date: today(), start_time: '', due_date: '', due_time: '', time_zone: localTimeZone(),
         currency: main, exchange_rate: '1', instructions: '', services: [blankLine()] };
   return (
     <FormModal
@@ -299,7 +299,7 @@ export function ProjectForm({ project, clientId, onSaved, onClose }) {
       submitLabel={project ? 'Save changes' : 'Create project'}
       onClose={onClose}
       onSubmit={async (v) => {
-        const keys = ['project_no', 'title', 'manager_id', 'client_contact', 'status', 'purchase_order', 'industry', 'invoice_no',
+        const keys = ['project_no', 'title', 'manager_id', 'client_contact', 'status', 'purchase_order', 'industry', 'work_type', 'invoice_no',
           'start_date', 'start_time', 'due_date', 'due_time', 'time_zone', 'currency', 'exchange_rate', 'instructions', 'services'];
         const body = Object.fromEntries(keys.map((k) => [k, v[k]]));
         body.project_no = String(v.project_no ?? '');
@@ -337,6 +337,12 @@ export function ProjectForm({ project, clientId, onSaved, onClose }) {
             <select value={v.status} onChange={set('status')}>{PROJECT_STATUSES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
           </Field>
           <Field label="Purchase order" hint="(optional)"><input value={v.purchase_order} onChange={set('purchase_order')} maxLength={100} /></Field>
+          <Field label="Work type" hint="(optional)">
+            <select value={v.work_type || ''} onChange={set('work_type')}>
+              <option value="">—</option>
+              {[...WORK_TYPES, ...(v.work_type && !WORK_TYPES.includes(v.work_type) ? [v.work_type] : [])].map((x) => <option key={x}>{x}</option>)}
+            </select>
+          </Field>
           <Field label="Industry" hint="(optional)">
             <input list="industry-options" value={v.industry} onChange={set('industry')} maxLength={120} />
             <datalist id="industry-options">{INDUSTRIES.map((x) => <option key={x} value={x} />)}</datalist>
@@ -356,7 +362,7 @@ export function ProjectForm({ project, clientId, onSaved, onClose }) {
           <div className="full">
             <ServiceLines lines={v.services} currency={v.currency || main} onChange={(services) => setV((o) => ({ ...o, services }))} />
           </div>
-          <Field label="Currency"><input value={v.currency} onChange={set('currency')} maxLength={3} placeholder={main} /></Field>
+          <Field label="Currency"><input list="dl-currencies" value={v.currency} onChange={set('currency')} maxLength={3} placeholder={main} /></Field>
           {foreign
             ? <Field label={`Exchange rate: 1 ${v.currency.toUpperCase()} in ${main}`}><input inputMode="decimal" value={v.exchange_rate} onChange={set('exchange_rate')} required /></Field>
             : <div />}
@@ -407,7 +413,7 @@ export function TaskForm({ task, project, onSaved, onClose }) {
       submitLabel={task ? 'Save changes' : 'Add task'}
       onClose={onClose}
       onSubmit={async (v) => {
-        const body = { task_type: v.task_type, title: v.title, work_mode: v.who === 'team' ? 'in_house' : 'freelance',
+        const body = { task_type: v.task_type, work_type: v.work_type || '', title: v.title, work_mode: v.who === 'team' ? 'in_house' : 'freelance',
           start_date: v.start_date, start_time: v.start_time, instructions: v.instructions,
           source_lang: v.source_lang, target_lang: v.target_lang, due_date: v.due_date,
           due_time: v.due_time, status: v.status, notes: v.notes,
@@ -416,7 +422,7 @@ export function TaskForm({ task, project, onSaved, onClose }) {
         // A new task can start with one line: the vendor's rate × the volume, or the in-house volume.
         if (!task && (v.vendor_rate !== '' || v.vendor_volume !== '') && v.vendor_volume !== '') {
           body.services = [{ kind: v.who === 'team' ? 'in_house' : 'vendor', source_lang: v.source_lang, target_lang: v.target_lang,
-            service: v.task_type, unit: v.vendor_unit || 'Word', rate: v.who === 'team' ? '0' : v.vendor_rate, volume: v.vendor_volume }];
+            service: v.task_type, unit: v.vendor_unit || SERVICE_UNITS[v.task_type] || 'Word', rate: v.who === 'team' ? '0' : v.vendor_rate, volume: v.vendor_volume }];
         }
         let r;
         if (task) await api('tasks/' + task.id, { method: 'PATCH', body });
@@ -429,6 +435,12 @@ export function TaskForm({ task, project, onSaved, onClose }) {
         <Field label="Service">
           <input list="service-options-t" value={v.task_type} onChange={set('task_type')} required maxLength={80} />
           <datalist id="service-options-t">{SERVICES.map((x) => <option key={x} value={x} />)}</datalist>
+        </Field>
+        <Field label="Work type" hint="(optional)">
+          <select value={v.work_type || ''} onChange={set('work_type')}>
+            <option value="">{project.work_type ? 'Same as project (' + project.work_type + ')' : '—'}</option>
+            {[...WORK_TYPES, ...(v.work_type && !WORK_TYPES.includes(v.work_type) ? [v.work_type] : [])].map((x) => <option key={x}>{x}</option>)}
+          </select>
         </Field>
         <Field label="Status">
           <select value={v.status} onChange={set('status')}>{TASK_STATUSES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
@@ -531,7 +543,7 @@ export function TaskForm({ task, project, onSaved, onClose }) {
 
 /** Edit all of a task's lines: vendor work, in-house work and over-quota work. */
 export function TaskLinesForm({ task, vendorRates = [], onSaved, onClose }) {
-  const blank = (kind) => ({ kind, source_lang: task.source_lang ?? '', target_lang: task.target_lang ?? '', service: task.task_type, unit: 'Word', rate: '', volume: '' });
+  const blank = (kind) => ({ kind, source_lang: task.source_lang ?? '', target_lang: task.target_lang ?? '', service: task.task_type, unit: SERVICE_UNITS[task.task_type] || 'Word', rate: '', volume: '' });
   const initial = { lines: task.services.length
     ? task.services.map((l) => ({ ...l, source_lang: l.source_lang ?? '', target_lang: l.target_lang ?? '', rate: trimNum(l.rate), volume: trimNum(l.volume) }))
     : [blank(task.work_mode === 'in_house' ? 'in_house' : 'vendor')] };
@@ -630,7 +642,7 @@ export function VendorForm({ vendor, onSaved, onClose }) {
         </Field>
         <Field label="Native language"><input list="lang-options-v" value={v.native_language} onChange={set('native_language')} maxLength={60} /></Field>
         <datalist id="lang-options-v">{LANGUAGES.map((x) => <option key={x} value={x} />)}</datalist>
-        <Field label="Country"><input value={v.country} onChange={set('country')} maxLength={80} /></Field>
+        <Field label="Country"><input list="dl-countries" value={v.country} onChange={set('country')} maxLength={80} /></Field>
 
         <h3 className="form-section full">Contact details</h3>
         <Field label="Email"><input type="email" value={v.email} onChange={set('email')} /></Field>
@@ -647,7 +659,7 @@ export function VendorForm({ vendor, onSaved, onClose }) {
         </div>
 
         <h3 className="form-section full">Payment</h3>
-        <Field label="Currency they invoice in" hint="(3 letters)"><input value={v.currency} onChange={set('currency')} maxLength={3} placeholder={mainCurrency()} /></Field>
+        <Field label="Currency they invoice in" hint="(3 letters)"><input list="dl-currencies" value={v.currency} onChange={set('currency')} maxLength={3} placeholder={mainCurrency()} /></Field>
         <Field label="Payment method">
           <select value={v.payment_method} onChange={set('payment_method')}>
             <option value="">Not set</option>

@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { api } from '../api.js';
-import { LOOKUP_KINDS } from '../format.js';
+import { LOOKUP_KINDS, REFERENCE_KINDS, applyLists } from '../format.js';
 import { Confirm, Field, FormModal, Loading, useLoad, useToast } from '../ui.jsx';
 
 /** Admin page: the choices offered in the lead form (sources, company types, industries, classes). */
 export default function Lists() {
-  const { data, error, reload } = useLoad('lookups');
+  const { data, error, reload: load } = useLoad('lookups');
+  const reload = async () => { await load(); };
+  React.useEffect(() => { if (data) applyLists(data); }, [data]);
   if (!data) return <Loading error={error} onRetry={reload} />;
   return (
     <>
@@ -18,46 +20,56 @@ export default function Lists() {
       <div className="lists-grid">
         {LOOKUP_KINDS.map((k) => <ListCard key={k.id} kind={k} items={data[k.id] || []} reload={reload} />)}
       </div>
+      <h2 className="section-title">Reference lists</h2>
+      <p className="muted">Suggestions and choices used across the CRM: services and their default unit, languages, currencies, countries and so on. Records keep what they were saved with, so renaming or removing an entry only changes what forms offer from now on.</p>
+      <div className="lists-grid">
+        {REFERENCE_KINDS.map((k) => <ListCard key={k.id} kind={k} items={data[k.id] || []} reload={reload} reference />)}
+      </div>
       <TmSchemes />
       <Productivity />
     </>
   );
 }
 
-function ListCard({ kind, items, reload }) {
+function ListCard({ kind, items, reload, reference }) {
   const toast = useToast();
   const [name, setName] = useState('');
+  const [extra, setExtra] = useState('');
+  const [filter, setFilter] = useState('');
+  const shown = items.length > 12 && filter ? items.filter((it) => (it.name + ' ' + (it.extra || '')).toLowerCase().includes(filter.toLowerCase())) : items;
   const [editing, setEditing] = useState(null); // { id, name }
   const [deleting, setDeleting] = useState(null);
 
   async function add(e) {
     e.preventDefault();
-    try { await api('lookups', { method: 'POST', body: { kind: kind.id, name } }); setName(''); reload(); }
+    try { await api('lookups', { method: 'POST', body: { kind: kind.id, name, extra } }); setName(''); setExtra(''); reload(); }
     catch (err) { toast(err.message, 'bad'); }
   }
   async function rename(e) {
     e.preventDefault();
-    try { await api('lookups/' + editing.id, { method: 'PATCH', body: { name: editing.name } }); setEditing(null); reload(); }
+    try { await api('lookups/' + editing.id, { method: 'PATCH', body: kind.extra ? { name: editing.name, extra: editing.extra ?? '' } : { name: editing.name } }); setEditing(null); reload(); }
     catch (err) { toast(err.message, 'bad'); }
   }
 
   return (
     <section className="card">
-      <h2>{kind.label}</h2>
+      <div className="card-head"><h2>{kind.label}</h2>{items.length > 0 && <small className="muted">{items.length}</small>}</div>
+      {items.length > 12 && <input type="search" className="list-filter" aria-label={'Find in ' + kind.label} placeholder="Find…" value={filter} onChange={(e) => setFilter(e.target.value)} />}
       {items.length === 0 ? <p className="muted">Nothing yet.</p> : (
-        <ul className="lookup-list">
-          {items.map((it) => (
+        <ul className={'lookup-list' + (items.length > 12 ? ' long' : '')}>
+          {shown.map((it) => (
             <li key={it.id}>
               {editing?.id === it.id ? (
                 <form onSubmit={rename} className="inline-form">
-                  <input aria-label={'New name for ' + it.name} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} maxLength={100} required autoFocus />
+                  <input aria-label={'New name for ' + it.name} value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} maxLength={120} required autoFocus />
+                  {kind.extra && <input className="extra" aria-label={kind.extra} placeholder={kind.extra} value={editing.extra ?? ''} onChange={(e) => setEditing({ ...editing, extra: e.target.value })} maxLength={kind.id === 'currency' ? 3 : 60} required={kind.extraRequired} />}
                   <button className="btn small">Save</button>
                   <button type="button" className="link" onClick={() => setEditing(null)}>Cancel</button>
                 </form>
               ) : (<>
-                <span>{it.name} {it.used > 0 && <small className="muted">· {it.used} compan{it.used === 1 ? 'y' : 'ies'}</small>}</span>
+                <span>{it.name}{kind.extra && it.extra && <small className="muted"> · {it.extra}</small>} {it.used > 0 && <small className="muted">· {it.used} compan{it.used === 1 ? 'y' : 'ies'}</small>}</span>
                 <span className="row-actions">
-                  <button className="link" onClick={() => setEditing({ id: it.id, name: it.name })}>Rename</button>
+                  <button className="link" onClick={() => setEditing({ id: it.id, name: it.name, extra: it.extra })}>{kind.extra ? 'Edit' : 'Rename'}</button>
                   <button className="link danger-text" onClick={() => setDeleting(it)}>Delete</button>
                 </span>
               </>)}
@@ -66,11 +78,12 @@ function ListCard({ kind, items, reload }) {
         </ul>
       )}
       <form onSubmit={add} className="inline-form add">
-        <input aria-label={'Add to ' + kind.label} placeholder={'New ' + kind.one.toLowerCase()} value={name} onChange={(e) => setName(e.target.value)} maxLength={100} required />
+        <input aria-label={'Add to ' + kind.label} placeholder={'New ' + kind.one.toLowerCase()} value={name} onChange={(e) => setName(e.target.value)} maxLength={120} required />
+        {kind.extra && <input className="extra" aria-label={kind.extra + ' for the new entry'} placeholder={kind.extra} value={extra} onChange={(e) => setExtra(e.target.value)} maxLength={kind.id === 'currency' ? 3 : 60} required={kind.extraRequired} />}
         <button className="btn small">Add</button>
       </form>
       {deleting && <Confirm title={`Delete “${deleting.name}”?`}
-        text={deleting.used ? `${deleting.used} lead${deleting.used === 1 ? '' : 's'} or client${deleting.used === 1 ? '' : 's'} use it. Their ${kind.one.toLowerCase()} will become empty; nothing else changes.` : 'Nobody uses it yet.'}
+        text={reference ? 'Records that already use it keep it. It just won’t be offered in forms any more.' : deleting.used ? `${deleting.used} lead${deleting.used === 1 ? '' : 's'} or client${deleting.used === 1 ? '' : 's'} use it. Their ${kind.one.toLowerCase()} will become empty; nothing else changes.` : 'Nobody uses it yet.'}
         onClose={() => setDeleting(null)} onConfirm={async () => { await api('lookups/' + deleting.id, { method: 'DELETE' }); reload(); }} />}
     </section>
   );

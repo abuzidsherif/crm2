@@ -92,6 +92,9 @@ $routes = [
     'POST clients/:id/contacts' => fn() => contacts_create($id),
     'PATCH contacts/:id'  => fn() => contacts_update($id),
     'DELETE contacts/:id' => fn() => contacts_delete($id),
+    'POST clients/:id/payments' => fn() => client_payments_create($id),
+    'PATCH client-payments/:id' => fn() => client_payments_update($id),
+    'DELETE client-payments/:id' => fn() => client_payments_delete($id),
     'POST clients/:id/notes' => fn() => notes_create($id),
     'DELETE notes/:id'    => fn() => notes_delete($id),
 

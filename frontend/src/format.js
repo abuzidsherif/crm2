@@ -129,6 +129,17 @@ export const LOOKUP_KINDS = [
   { id: 'company_class', field: 'company_class_id', label: 'Company classes', one: 'Class' },
   { id: 'lost_reason', field: null, label: 'Quote rejection reasons', one: 'Reason' },
 ];
+/** Reference lists: the choices offered across the CRM. Records keep the text they were saved with. */
+export const REFERENCE_KINDS = [
+  { id: 'service', label: 'Services', one: 'Service', extra: 'Default unit' },
+  { id: 'price_unit', label: 'Pricing units', one: 'Unit' },
+  { id: 'language', label: 'Languages', one: 'Language' },
+  { id: 'work_type', label: 'Work types', one: 'Work type' },
+  { id: 'payment_method', label: 'Payment methods', one: 'Payment method' },
+  { id: 'currency', label: 'Currencies', one: 'Currency', extra: 'Code', extraRequired: true },
+  { id: 'country', label: 'Countries', one: 'Country' },
+  { id: 'region', label: 'Regions', one: 'Region' },
+];
 /** Name of a lookup entry from GET lookups data. */
 export const lookupName = (lookups, kind, id) => (lookups?.[kind] || []).find((l) => l.id === Number(id))?.name ?? '';
 
@@ -138,6 +149,27 @@ export const VENDOR_STATUSES = [{ id: 'approved', label: 'Approved' }, { id: 'te
 export const vendorStatusLabel = (id) => VENDOR_STATUSES.find((s) => s.id === id)?.label ?? id;
 export const vendorTypeLabel = (id) => VENDOR_TYPES.find((s) => s.id === id)?.label ?? id;
 export const PAYMENT_METHODS = ['Bank transfer', 'PayPal', 'Wise', 'Payoneer', 'Skrill', 'Other'];
+export const COUNTRIES = [];
+export const CURRENCIES = [];      // [{ code, name }]
+export const WORK_TYPES = ['Standard', 'Urgent', 'Rush (24 hours)', 'Weekend', 'Certified'];
+export const SERVICE_UNITS = {};   // service name -> default unit
+
+/** Fills the suggestion lists from Lists (GET lookups), in place, so every form uses the edited lists. */
+export function applyLists(l) {
+  if (!l) return;
+  const fill = (arr, items) => { if (items && items.length) arr.splice(0, arr.length, ...items); };
+  fill(LANGUAGES, l.language?.map((x) => x.name));
+  fill(SERVICES, l.service?.map((x) => x.name));
+  fill(PRICE_UNITS, l.price_unit?.map((x) => x.name));
+  fill(INDUSTRIES, l.industry?.map((x) => x.name));
+  fill(PAYMENT_METHODS, l.payment_method?.map((x) => x.name));
+  fill(COUNTRIES, l.country?.map((x) => x.name));
+  fill(CURRENCIES, l.currency?.filter((x) => x.extra).map((x) => ({ code: x.extra, name: x.name })));
+  fill(WORK_TYPES, l.work_type?.map((x) => x.name));
+  fill(REGIONS, l.region?.map((x) => ({ id: x.extra || x.name, label: x.name })));
+  Object.keys(SERVICE_UNITS).forEach((k) => delete SERVICE_UNITS[k]);
+  (l.service || []).forEach((x) => { if (x.extra) SERVICE_UNITS[x.name] = x.extra; });
+}
 export const stars = (r) => (r ? '★'.repeat(Math.round(r)) + '☆'.repeat(5 - Math.round(r)) : '');
 export const TASK_LINE_KINDS = [
   { id: 'vendor', label: 'Vendor work', hint: 'What we pay the vendor' },

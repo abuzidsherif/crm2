@@ -703,3 +703,16 @@ table.attendance tr.changed td:first-child { box-shadow: inset 3px 0 0 var(--acc
   .report-table { font-size: 11px; }
   .report-table td { white-space: normal; }
 }
+
+/* Reference lists and client payment methods */
+.section-title { margin: 26px 0 4px; font-size: 20px; }
+.list-filter { width: 100%; margin-bottom: 8px; }
+.lookup-list.long { max-height: 340px; overflow-y: auto; padding-right: 4px; }
+.inline-form input.extra { max-width: 110px; }
+.pay-list { list-style: none; margin: 0; padding: 0; }
+.pay-list li { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.pay-list li:last-child { border-bottom: 0; }
+.pay-list p { margin: 4px 0 0; }
+.lookup-list li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.lookup-list .row-actions { flex-shrink: 0; }
+.lookup-list.long { padding-right: 0; }

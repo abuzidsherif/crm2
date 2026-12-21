@@ -36,6 +36,7 @@ function task_fields(array $in, bool $partial): array
 {
     $map = [
         'task_type'   => fn() => str_field($in, 'task_type', 'Task', true, 80),
+        'work_type'   => fn() => str_field($in, 'work_type', 'Work type', false, 120),
         'title'       => fn() => str_field($in, 'title', 'Task name', false, 200),
         'work_mode'   => fn() => enum_field($in, 'work_mode', ['freelance', 'in_house'], 'Task type', 'freelance'),
         'start_date'  => fn() => date_field($in, 'start_date', 'Start date'),
@@ -201,7 +202,7 @@ function visible_task(int $id, bool $helperOk = false): array
 function tasks_get(int $id): void
 {
     visible_task($id, true);
-    $t = q("SELECT t.*, u.name AS assignee_user_name, v.name AS vendor_name, v.email AS vendor_email, p.project_no, p.title AS project_title,
+    $t = q("SELECT t.*, u.name AS assignee_user_name, v.name AS vendor_name, v.email AS vendor_email, p.project_no, p.title AS project_title, p.work_type AS project_work_type,
                    p.time_zone, p.currency, p.manager_id, m.name AS manager_name, p.client_id, c.name AS client_name, cb.name AS created_by_name
               FROM project_tasks t JOIN projects p ON p.id = t.project_id JOIN clients c ON c.id = p.client_id
               LEFT JOIN users u ON u.id = t.assignee_user_id LEFT JOIN vendors v ON v.id = t.vendor_id

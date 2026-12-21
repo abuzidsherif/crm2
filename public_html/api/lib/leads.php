@@ -6,7 +6,10 @@ if (!defined('CRM')) { http_response_code(404); exit; }
 const LEAD_STATUSES = ['pipeline', 'in_contact', 'not_interested', 'contracted', 'lost', 'converted'];
 const COMPANY_SIZES = ['1-10', '11-50', '51-200', '201-500', '501-1000', '1000+'];
 const REGIONS = ['africa', 'asia', 'europe', 'north_america', 'south_america', 'middle_east', 'oceania', 'other'];
-const LOOKUP_KINDS = ['lead_source', 'company_type', 'industry', 'company_class', 'lost_reason', 'case_category', 'expense_category'];
+const LOOKUP_KINDS = ['lead_source', 'company_type', 'industry', 'company_class', 'lost_reason', 'case_category', 'expense_category',
+    'language', 'service', 'price_unit', 'country', 'currency', 'region', 'work_type', 'payment_method'];
+/** Lists whose entries carry a second value: a service's default unit, a currency's code, a region's key. */
+const LOOKUP_EXTRA = ['service' => 'Default unit', 'currency' => 'Code', 'region' => 'Key'];
 
 /** A value from a fixed list. Empty -> $default (null unless given). */
 function enum_field(array $in, string $key, array $allowed, string $label, ?string $default = null): ?string
@@ -54,21 +57,36 @@ function url_field(array $in, string $key, string $label): ?string
 function lookups_list(): void
 {
     require_login();
-    $rows = q('SELECT l.id, l.kind, l.name,
+    $rows = q('SELECT l.id, l.kind, l.name, l.extra, l.position,
                       (SELECT COUNT(*) FROM clients c WHERE c.lead_source_id = l.id OR c.company_type_id = l.id
                                                          OR c.industry_id = l.id OR c.company_class_id = l.id) AS used
-                 FROM lookups l ORDER BY l.kind, l.name')->fetchAll();
+                 FROM lookups l ORDER BY l.kind, l.position, l.name')->fetchAll();
     $out = array_fill_keys(LOOKUP_KINDS, []);
-    foreach ($rows as $r) $out[$r['kind']][] = ['id' => (int) $r['id'], 'name' => $r['name'], 'used' => (int) $r['used']];
+    foreach ($rows as $r) if (isset($out[$r['kind']])) $out[$r['kind']][] = ['id' => (int) $r['id'], 'name' => $r['name'], 'extra' => $r['extra'], 'used' => (int) $r['used']];
     json_out($out);
 }
 
 function lookup_name(array $in, string $kind, ?int $exceptId = null): string
 {
-    $name = str_field($in, 'name', 'Name', true, 100);
+    $name = str_field($in, 'name', 'Name', true, 120);
     $dup = q('SELECT id FROM lookups WHERE kind = ? AND name = ?', [$kind, $name])->fetchColumn();
     if ($dup && (int) $dup !== $exceptId) json_fail("\"$name\" is already in the list.", 422);
     return $name;
+}
+
+/** The second value of a list entry, checked for the lists that have one. */
+function lookup_extra(array $in, string $kind, string $name): ?string
+{
+    if ($kind === 'region') return trim(preg_replace('/[^a-z0-9]+/', '_', strtolower($name)), '_') ?: null;
+    if (!isset(LOOKUP_EXTRA[$kind])) return null;
+    $v = trim((string) ($in['extra'] ?? ''));
+    if ($kind === 'currency') {
+        $v = strtoupper($v);
+        if (!preg_match('/^[A-Z]{3}$/', $v)) json_fail('A currency needs its 3-letter code, like EUR.', 422);
+        $dup = q("SELECT name FROM lookups WHERE kind = 'currency' AND extra = ? AND name <> ?", [$v, $name])->fetchColumn();
+        if ($dup) json_fail("$v is already in the list as \"$dup\".", 422);
+    }
+    return $v === '' ? null : mb_substr($v, 0, 60);
 }
 
 function lookups_create(): void
@@ -77,7 +95,10 @@ function lookups_create(): void
     $in = body();
     $kind = enum_field($in, 'kind', LOOKUP_KINDS, 'List');
     if ($kind === null) json_fail('Choose a list.', 422);
-    q('INSERT INTO lookups (kind, name) VALUES (?, ?)', [$kind, lookup_name($in, $kind)]);
+    $name = lookup_name($in, $kind);
+    $pos = (int) q('SELECT COALESCE(MAX(position), 0) + 1 FROM lookups WHERE kind = ?', [$kind])->fetchColumn();
+    q('INSERT INTO lookups (kind, name, extra, position) VALUES (?, ?, ?, ?)', [$kind, $name, lookup_extra($in, $kind, $name), $pos]);
+    audit('list.add', $kind, $name);
     json_out(['id' => (int) db()->lastInsertId()], 201);
 }
 
@@ -86,14 +107,20 @@ function lookups_update(int $id): void
     require_perm('lists');
     $row = q('SELECT * FROM lookups WHERE id = ?', [$id])->fetch();
     if (!$row) json_fail('Not found.', 404);
-    q('UPDATE lookups SET name = ? WHERE id = ?', [lookup_name(body(), $row['kind'], $id), $id]);
+    $in = body();
+    $name = lookup_name($in, $row['kind'], $id);
+    $extra = $row['kind'] === 'region' ? $row['extra'] : (array_key_exists('extra', $in) ? lookup_extra($in, $row['kind'], $name) : $row['extra']);
+    q('UPDATE lookups SET name = ?, extra = ? WHERE id = ?', [$name, $extra, $id]);
+    if ($name !== $row['name']) audit('list.rename', $row['kind'], "{$row['name']} → $name");
     json_out(['ok' => true]);
 }
 
 function lookups_delete(int $id): void
 {
     require_perm('lists');
-    q('DELETE FROM lookups WHERE id = ?', [$id]);   // clients using it keep everything else; the field becomes empty
+    $row = q('SELECT * FROM lookups WHERE id = ?', [$id])->fetch();
+    q('DELETE FROM lookups WHERE id = ?', [$id]);
+    if ($row) audit('list.delete', $row['kind'], $row['name']);   // clients using it keep everything else; the field becomes empty
     json_out(['ok' => true]);
 }
 
