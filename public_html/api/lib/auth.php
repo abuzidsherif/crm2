@@ -40,6 +40,14 @@ function auth_login(): void
     q('UPDATE users SET last_login_at = NOW() WHERE id = ?', [$u['id']]);
     q('INSERT INTO audit_log (user_id, action, subject, ip) VALUES (?, "login", ?, ?)', [$u['id'], 'Signed in', substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45)]);
 
+    // Remember the site's address from an admin's sign-in, for links in emails (password reset, vendor portal).
+    if ($u['role'] === 'admin' && conn('site_url') === '') {
+        $https = ($_SERVER['HTTPS'] ?? '') === 'on' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+        $dir = rtrim(str_replace('\\', '/', dirname(dirname($_SERVER['SCRIPT_NAME'] ?? '/api/index.php'))), '/');
+        $host = preg_replace('/[^A-Za-z0-9.\-:\[\]]/', '', (string) ($_SERVER['HTTP_HOST'] ?? ''));
+        if ($host !== '') q("INSERT INTO settings (k, v) VALUES ('site_url', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)", [($https ? 'https' : 'http') . '://' . $host . $dir]);
+    }
+
     session_regenerate_id(true);
     $_SESSION['uid']  = (int) $u['id'];
     $_SESSION['csrf'] = bin2hex(random_bytes(32));
@@ -85,4 +93,86 @@ function auth_change_password(): void
     $new = validate_password($in['new'] ?? '');
     q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($new, PASSWORD_DEFAULT), $u['id']]);
     json_out(['ok' => true]);
+}
+
+/* ---------- Forgot password: a one-hour link sent by email ---------- */
+
+/** The site address for links in emails. Never taken from an unauthenticated request (a forged Host header could point it elsewhere). */
+function reset_base_url(): string
+{
+    $set = rtrim(conn('site_url', ''), '/');
+    return $set === '' ? '' : $set . '/';
+}
+
+function auth_forgot(): void
+{
+    $in = body();
+    $email = strtolower(trim((string) ($in['email'] ?? '')));
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL)) json_fail('Enter the email you sign in with.', 422);
+    if (!email_ready() || reset_base_url() === '') {
+        json_fail('Password reset by email is not set up yet. Ask your administrator to reset your password under Team.', 503);
+    }
+    $done = ['ok' => true, 'message' => 'If that email belongs to an active account, a reset link is on its way. It works for one hour.'];
+    q('DELETE FROM password_resets WHERE created_at < (NOW() - INTERVAL 7 DAY)');
+    // At most 5 requests an hour from one address, and 3 an hour for one email.
+    $byIp = (int) q('SELECT COUNT(*) FROM password_resets WHERE ip = ? AND created_at > (NOW() - INTERVAL 1 HOUR)', [client_ip()])->fetchColumn();
+    $byEmail = (int) q('SELECT COUNT(*) FROM password_resets WHERE email = ? AND created_at > (NOW() - INTERVAL 1 HOUR)', [$email])->fetchColumn();
+    if ($byIp >= 5) json_fail('Too many reset requests. Please wait an hour and try again.', 429);
+    $u = q('SELECT id, name, email, active FROM users WHERE email = ?', [$email])->fetch();
+    if (!$u || (int) $u['active'] !== 1 || $byEmail >= 3) {
+        q('INSERT INTO password_resets (email, ip) VALUES (?, ?)', [$email, client_ip()]);
+        json_out($done);   // same answer whether or not the account exists
+    }
+    $token = bin2hex(random_bytes(32));
+    q('UPDATE password_resets SET expires_at = NOW() WHERE user_id = ? AND used_at IS NULL AND expires_at > NOW()', [$u['id']]);   // older links stop working
+    q('INSERT INTO password_resets (user_id, email, token_hash, ip, expires_at) VALUES (?, ?, ?, ?, NOW() + INTERVAL 1 HOUR)',
+      [$u['id'], $email, hash('sha256', $token), client_ip()]);
+    $link = reset_base_url() . '#/reset/' . $token;
+    $company = (string) cfg('company_name', 'CRM');
+    $h = fn($s) => htmlspecialchars($s, ENT_QUOTES);
+    try {
+        ses_send(['from' => conn('email_from'), 'from_name' => conn('email_from_name', $company), 'to' => [$u['email']],
+            'subject' => "Reset your $company CRM password",
+            'html' => '<p>Hello ' . $h($u['name']) . ',</p><p>Someone asked to reset the password for your ' . $h($company) . ' CRM account. '
+                    . 'If it was you, choose a new password here:</p><p><a href="' . $h($link) . '">Choose a new password</a></p>'
+                    . '<p>The link works once, for one hour. If you did not ask for this, ignore this email; your password stays the same.</p>']);
+    } catch (Throwable $e) {
+        error_log('Password reset email failed: ' . $e->getMessage());
+        json_fail('The reset email could not be sent. Ask your administrator to reset your password under Team.', 502);
+    }
+    audit_as((int) $u['id'], 'password.reset_requested', 'Asked for a password reset link');
+    json_out($done);
+}
+
+function reset_row(string $token): array
+{
+    if (!preg_match('/^[a-f0-9]{64}$/', $token)) json_fail('This reset link is not valid. Ask for a new one.', 404);
+    $r = q('SELECT r.*, u.name, u.active FROM password_resets r JOIN users u ON u.id = r.user_id
+             WHERE r.token_hash = ? AND r.used_at IS NULL AND r.expires_at > NOW()', [hash('sha256', $token)])->fetch();
+    if (!$r || (int) $r['active'] !== 1) json_fail('This reset link has expired or was already used. Ask for a new one.', 404);
+    return $r;
+}
+
+function auth_reset_check(): void
+{
+    $r = reset_row((string) ($_GET['token'] ?? ''));
+    json_out(['ok' => true, 'name' => $r['name'], 'email' => $r['email']]);
+}
+
+function auth_reset(): void
+{
+    $in = body();
+    $r = reset_row((string) ($in['token'] ?? ''));
+    $pass = validate_password($in['password'] ?? null);
+    q('UPDATE users SET password_hash = ? WHERE id = ?', [password_hash($pass, PASSWORD_DEFAULT), $r['user_id']]);
+    q('UPDATE password_resets SET used_at = NOW() WHERE id = ?', [$r['id']]);
+    q('UPDATE password_resets SET expires_at = NOW() WHERE user_id = ? AND used_at IS NULL', [$r['user_id']]);
+    q('DELETE FROM login_attempts WHERE email = ?', [$r['email']]);
+    audit_as((int) $r['user_id'], 'password.reset', 'Reset their password from an email link');
+    json_out(['ok' => true]);
+}
+
+function audit_as(int $userId, string $action, string $subject): void
+{
+    q('INSERT INTO audit_log (user_id, action, subject, ip) VALUES (?, ?, ?, ?)', [$userId, $action, $subject, client_ip()]);
 }

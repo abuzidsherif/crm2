@@ -724,3 +724,7 @@ table.attendance tr.changed td:first-child { box-shadow: inset 3px 0 0 var(--acc
   .side nav { overflow-y: visible; flex: none; margin-bottom: 0; }
   .nav-group { display: none; }
 }
+
+/* Sign-in: forgot password */
+.login-card .link { display: inline-block; margin-top: 14px; font: inherit; font-size: 14.5px; }
+.login-card .form-ok { background: color-mix(in srgb, var(--st-accepted) 10%, transparent); padding: 10px 12px; border-radius: 9px; }

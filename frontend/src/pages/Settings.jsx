@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { api } from '../api.js';
-import { useSession } from '../session.js';
+import { useSession, flag } from '../session.js';
 import { Confirm, Field, FormModal, Loading, useLoad, useToast } from '../ui.jsx';
 import { CompanySettings } from './Invoices.jsx';
-import { EmailLog } from './Files.jsx';
+import { EmailLog, Documents } from './Files.jsx';
 
 /* Settings: company details, connections to outside services (Amazon SES, file storage), and logs. */
 
@@ -12,6 +12,7 @@ export const SETTINGS_TABS = [
   { id: 'email', label: 'Email (Amazon SES)' },
   { id: 'storage', label: 'File storage' },
   { id: 'portal', label: 'Vendor portal' },
+  { id: 'documents', label: 'Company documents' },
   { id: 'roles', label: 'Roles & permissions' },
   { id: 'log', label: 'Email log' },
   { id: 'audit', label: 'Audit log' },
@@ -19,14 +20,15 @@ export const SETTINGS_TABS = [
 
 export default function Settings({ tab = 'company' }) {
   const { user } = useSession();
-  const tabs = SETTINGS_TABS;
-  if (!tabs.some((t) => t.id === tab)) tab = 'company';
+  // People without the Settings right reach this page only for company documents.
+  const tabs = flag(user, 'settings') ? SETTINGS_TABS : SETTINGS_TABS.filter((t) => t.id === 'documents');
+  if (!tabs.some((t) => t.id === tab)) tab = tabs[0].id;
   return (
     <>
       <header className="page-head">
         <div>
           <h1>Settings</h1>
-          <p className="muted">Company details, and the services the CRM connects to. Only {user.role === 'admin' ? 'admins' : 'people with the Settings permission'} see this page.</p>
+          <p className="muted">{flag(user, 'settings') ? 'Company details, company documents, and the services the CRM connects to.' : 'Templates, policies, certificates and other files for the whole team.'}</p>
         </div>
       </header>
       <div className="tabs" role="tablist" aria-label="Settings">
@@ -41,6 +43,8 @@ export default function Settings({ tab = 'company' }) {
       {tab === 'roles' && <RolesSettings />}
       {tab === 'log' && <EmailLog title="Every email sent from the CRM" />}
       {tab === 'audit' && <AuditLog />}
+      {tab === 'documents' && <Documents owner="company" canUpload={flag(user, 'company_docs')} title="Company documents"
+        types={['Policy', 'Template', 'Certificate', 'Contract', 'Style guide', 'Glossary / TM', 'Other']} hint="Templates, policies, certificates and other files for the whole team" />}
     </>
   );
 }
@@ -178,12 +182,15 @@ function StorageSettings() {
 
 function PortalSettings() {
   return (
-    <ConnForm keys={['portal_days']}>
+    <ConnForm keys={['portal_days', 'site_url']}>
       {({ v, set }) => (<>
-        <div className="card-head"><h2>Vendor portal</h2></div>
+        <div className="card-head"><h2>Vendor portal and email links</h2></div>
         <p className="muted">Vendors don't need a password. When you offer them a task or send a purchase order, the email has a private link to their portal page, where they accept or decline offers, see their jobs and deadlines, and upload deliveries.</p>
         <div className="form-grid">
           <Field label="Portal links stay valid for (days)"><input type="number" min="1" max="365" value={v.portal_days} onChange={set('portal_days')} placeholder="60" /></Field>
+          <Field label="CRM address" hint="Used in password reset and portal links. Filled in the first time an admin signs in; change it when you move to your own domain.">
+            <input type="url" value={v.site_url} onChange={set('site_url')} placeholder="https://crm.yourcompany.com" />
+          </Field>
         </div>
         <p className="muted small">Each new email gives the vendor a fresh link. From a vendor's page you can turn their link off at any time.</p>
       </>)}

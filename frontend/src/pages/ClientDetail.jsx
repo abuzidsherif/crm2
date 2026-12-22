@@ -23,7 +23,7 @@ export default function ClientDetail({ id }) {
 
   if (!c) return (
     <>
-      <a className="back" href="#/clients">← Clients & leads</a>
+      <a className="back" href={location.hash.startsWith('#/leads') ? '#/leads' : '#/clients'}>← {location.hash.startsWith('#/leads') ? 'Leads' : 'Clients'}</a>
       <Loading error={error} onRetry={reload} />
     </>
   );
@@ -38,7 +38,7 @@ export default function ClientDetail({ id }) {
   const kindWord = isLead ? 'lead' : 'client';
 
   async function convert() {
-    try { await api('clients/' + c.id + '/convert', { method: 'POST' }); toast(c.name + ' is now a client.'); reload(); }
+    try { await api('clients/' + c.id + '/convert', { method: 'POST' }); toast(c.name + ' is now a client.'); if (location.hash.startsWith('#/leads/')) location.hash = '#/clients/' + c.id; else reload(); }
     catch (e) { toast(e.message, 'bad'); }
   }
 
@@ -46,7 +46,7 @@ export default function ClientDetail({ id }) {
 
   return (
     <>
-      <a className="back" href="#/clients">← Clients & leads</a>
+      <a className="back" href={isLead ? '#/leads' : '#/clients'}>← {isLead ? 'Leads' : 'Clients'}</a>
       <header className="page-head">
         <div>
           <h1>{c.name} <span className={'badge lead-' + c.lead_status}>{isLead ? 'Lead: ' + leadStatusLabel(c.lead_status) : 'Client'}</span>
@@ -191,7 +191,7 @@ export default function ClientDetail({ id }) {
       {modal?.kind === 'client' && <ClientForm client={c} onClose={close} onSaved={reload} />}
       {modal?.kind === 'project' && <ProjectForm clientId={c.id} onClose={close} onSaved={(id) => { location.hash = '#/projects/' + id; }} />}
       {modal?.kind === 'delClient' && <Confirm title={`Delete ${c.name}?`} text={`This permanently deletes the ${kindWord} with all their contacts, notes, quotes, projects and invoices. This can't be undone.`}
-        onClose={close} onConfirm={async () => { await api('clients/' + c.id, { method: 'DELETE' }); location.hash = '#/clients'; }} />}
+        onClose={close} onConfirm={async () => { await api('clients/' + c.id, { method: 'DELETE' }); location.hash = isLead ? '#/leads' : '#/clients'; }} />}
     </>
   );
 }

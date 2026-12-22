@@ -19,8 +19,8 @@ const CONN_KEYS = [
     'email_from', 'email_from_name', 'email_send_as_user', 'email_bcc_sender', 'email_signature',
     // file storage
     'storage_driver', 's3_bucket', 's3_region', 's3_endpoint', 's3_access_key_id', 's3_secret_access_key', 's3_prefix', 'upload_max_mb',
-    // vendor portal
-    'portal_days',
+    // vendor portal; the site's address for links in emails
+    'portal_days', 'site_url',
 ];
 const CONN_SECRETS = ['ses_secret_access_key', 's3_secret_access_key'];
 
@@ -127,6 +127,7 @@ function connections_update(): void
         if ($k === 'upload_max_mb' && $v !== '' && (!ctype_digit($v) || (int) $v < 1 || (int) $v > 200)) json_fail('Largest upload must be 1 to 200 MB.', 422);
         if ($k === 'portal_days' && $v !== '' && (!ctype_digit($v) || (int) $v < 1 || (int) $v > 365)) json_fail('Portal links must last 1 to 365 days.', 422);
         if ($k === 's3_prefix') $v = trim($v, '/');
+        if ($k === 'site_url') { $v = rtrim($v, '/'); if ($v !== '' && !preg_match('~^https?://[^\s/?#]+(/[^\s?#]*)?$~', $v)) json_fail('The site address must look like https://crm.yourcompany.com', 422); }
         q('INSERT INTO settings (k, v) VALUES (?, ?) ON DUPLICATE KEY UPDATE v = VALUES(v)', [$k, $v]);
         $changed[] = $k . (in_array($k, CONN_SECRETS, true) ? ($v === '' ? ' (cleared)' : ' (new key saved)') : '');
     }

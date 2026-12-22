@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { api } from '../api.js';
 import { date, money, today, mainCurrency, PAYMENT_METHODS } from '../format.js';
 import { Confirm, Field, FormModal, Loading, Modal, useLoad, useToast } from '../ui.jsx';
-import { useSession, allow, can } from '../session.js';
+import { useSession, allow } from '../session.js';
 import { Documents } from './Files.jsx';
 import { ExportButton } from '../csv.jsx';
 import { ExpenseStatus } from './Expenses.jsx';
@@ -37,7 +37,6 @@ export default function HR({ tab = 'employees' }) {
     { id: 'employees', label: 'Employees', show: true },
     { id: 'attendance', label: 'Attendance', show: allow(user, 'employees', 'attendance') },
     { id: 'payroll', label: 'Payroll', show: allow(user, 'employees', 'payroll') },
-    { id: 'departments', label: 'Departments', show: can(user, 'hr') },
   ].filter((t) => t.show);
   if (!tabs.some((t) => t.id === tab)) tab = 'employees';
   return (
@@ -51,7 +50,6 @@ export default function HR({ tab = 'employees' }) {
       {tab === 'employees' && <Employees />}
       {tab === 'attendance' && <Attendance />}
       {tab === 'payroll' && <Payroll />}
-      {tab === 'departments' && <Departments />}
     </>
   );
 }
@@ -541,7 +539,8 @@ export function PayslipView({ id }) {
 
 /* ---------- Departments ---------- */
 
-function Departments() {
+/** Shown on the Lists page, for people with the HR right. */
+export function Departments() {
   const { data, error, reload } = useLoad('departments');
   const [edit, setEdit] = useState(null);
   const [del, setDel] = useState(null);

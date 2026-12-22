@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
 import { api } from '../api.js';
 import { LOOKUP_KINDS, REFERENCE_KINDS, applyLists } from '../format.js';
+import { useSession, can } from '../session.js';
+import { Departments } from './HR.jsx';
 import { Confirm, Field, FormModal, Loading, useLoad, useToast } from '../ui.jsx';
 
 /** Admin page: the choices offered in the lead form (sources, company types, industries, classes). */
 export default function Lists() {
+  const { user } = useSession();
   const { data, error, reload: load } = useLoad('lookups');
   const reload = async () => { await load(); };
   React.useEffect(() => { if (data) applyLists(data); }, [data]);
@@ -24,6 +27,7 @@ export default function Lists() {
       <p className="muted">Suggestions and choices used across the CRM: services and their default unit, languages, currencies, countries and so on. Records keep what they were saved with, so renaming or removing an entry only changes what forms offer from now on.</p>
       <div className="lists-grid">
         {REFERENCE_KINDS.map((k) => <ListCard key={k.id} kind={k} items={data[k.id] || []} reload={reload} reference />)}
+        {can(user, 'hr') && <Departments />}
       </div>
       <TmSchemes />
       <Productivity />

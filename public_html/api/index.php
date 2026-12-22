@@ -76,6 +76,9 @@ $sub    = $parts[2] ?? null;
 $routes = [
     'POST login'          => fn() => auth_login(),
     'POST logout'         => fn() => auth_logout(),
+    'POST password/forgot' => fn() => auth_forgot(),
+    'GET password/reset'  => fn() => auth_reset_check(),
+    'POST password/reset' => fn() => auth_reset(),
     'GET me'              => fn() => auth_me(),
     'POST me/password'    => fn() => auth_change_password(),
 
