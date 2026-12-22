@@ -27,7 +27,7 @@ function RoleSelect({ value, onChange, roles, disabled }) {
   const { user: me } = useSession();
   return (
     <select value={value} onChange={onChange} disabled={disabled}>
-      {(roles || []).map((r) => <option key={r.id} value={'r' + r.id}>{r.name}{r.description ? ': ' + r.description : ''}</option>)}
+      {(roles || []).map((r) => <option key={r.id} value={'r' + r.id}>{r.name}</option>)}
       {(me.role === 'admin' || value === 'admin') && <option value="admin">Super admin: full access to everything</option>}
     </select>
   );
