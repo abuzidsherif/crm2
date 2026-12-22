@@ -5,7 +5,8 @@ import { useToast } from '../ui.jsx';
 import { MyHR } from './HR.jsx';
 
 export default function Account() {
-  const { user, signOut } = useSession();
+  const { user, signOut, refresh } = useSession();
+  const [mail, setMail] = useState(+user.notify_email !== 0);
   const [v, setV] = useState({ current: '', new: '', again: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -21,6 +22,19 @@ export default function Account() {
         </div>
         <div className="tools"><button className="btn ghost" onClick={signOut}>Sign out</button></div>
       </header>
+
+      <section className="card narrow">
+        <h2>Notifications</h2>
+        <p className="muted">Notifications and reminders (tasks due, follow-ups, expiring quotes, overdue invoices) always appear under the bell. You can also get each one by email at {user.email}.</p>
+        <label className="check">
+          <input id="notify-email" type="checkbox" checked={mail} onChange={async (e) => {
+            const on = e.target.checked; setMail(on);
+            try { await api('me/notify', { method: 'PATCH', body: { notify_email: on } }); toast(on ? 'You will get email copies.' : 'Email copies are off.'); refresh(); }
+            catch (err) { setMail(!on); toast(err.message, 'bad'); }
+          }} />
+          <span>Email me a copy of every notification and reminder</span>
+        </label>
+      </section>
 
       <MyHR />
 

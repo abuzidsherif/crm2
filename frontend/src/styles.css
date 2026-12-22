@@ -728,3 +728,9 @@ table.attendance tr.changed td:first-child { box-shadow: inset 3px 0 0 var(--acc
 /* Sign-in: forgot password */
 .login-card .link { display: inline-block; margin-top: 14px; font: inherit; font-size: 14.5px; }
 .login-card .form-ok { background: color-mix(in srgb, var(--st-accepted) 10%, transparent); padding: 10px 12px; border-radius: 9px; }
+
+/* Reminders settings */
+fieldset.plain { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.plain:disabled { opacity: .55; }
+pre.code { background: var(--soft); border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; overflow-x: auto; font-size: 13.5px; white-space: pre; }
+@media (max-width: 640px) { .form-grid { grid-template-columns: minmax(0, 1fr); } }

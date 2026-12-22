@@ -12,6 +12,7 @@ export const SETTINGS_TABS = [
   { id: 'email', label: 'Email (Amazon SES)' },
   { id: 'storage', label: 'File storage' },
   { id: 'portal', label: 'Vendor portal' },
+  { id: 'reminders', label: 'Reminders' },
   { id: 'documents', label: 'Company documents' },
   { id: 'roles', label: 'Roles & permissions' },
   { id: 'log', label: 'Email log' },
@@ -43,6 +44,7 @@ export default function Settings({ tab = 'company' }) {
       {tab === 'roles' && <RolesSettings />}
       {tab === 'log' && <EmailLog title="Every email sent from the CRM" />}
       {tab === 'audit' && <AuditLog />}
+      {tab === 'reminders' && <ReminderSettings />}
       {tab === 'documents' && <Documents owner="company" canUpload={flag(user, 'company_docs')} title="Company documents"
         types={['Policy', 'Template', 'Certificate', 'Contract', 'Style guide', 'Glossary / TM', 'Other']} hint="Templates, policies, certificates and other files for the whole team" />}
     </>
@@ -413,5 +415,81 @@ function AuditLog() {
         </div>
       )}
     </section>
+  );
+}
+
+/** Settings → Reminders: what gets reminded and when, email copies, and the scheduled job. */
+function ReminderSettings() {
+  const { data, error, reload } = useLoad('reminders/settings');
+  const [v, setV] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const toast = useToast();
+  if (data && !v) setV(data);
+  if (!data || !v) return <Loading error={error} onRetry={reload} />;
+  const on = (k) => v[k] === '1';
+  const tick = (k) => (e) => setV({ ...v, [k]: e.target.checked ? '1' : '0' });
+  const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
+  const save = async () => {
+    setBusy(true);
+    try {
+      const keys = ['reminders_enabled', 'reminder_task_hours', 'reminder_project_hours', 'reminder_quote_days', 'reminder_invoices', 'reminder_followups', 'email_notifications'];
+      await api('reminders/settings', { method: 'PATCH', body: Object.fromEntries(keys.map((k) => [k, v[k]])) });
+      toast('Reminder settings saved.'); reload();
+    } catch (e) { toast(e.message, 'bad'); }
+    setBusy(false);
+  };
+  const runNow = async () => {
+    setBusy(true);
+    try {
+      const r = await api('reminders/run', { method: 'POST' });
+      const m = r.made;
+      const n = m.tasks + m.projects + m.followups + m.quotes + m.invoices;
+      toast(`${n} new reminder${n === 1 ? '' : 's'}, ${m.emails} email${m.emails === 1 ? '' : 's'} sent.`); setV(null); reload();
+    } catch (e) { toast(e.message, 'bad'); }
+    setBusy(false);
+  };
+  const lastRun = data.last_run && !data.last_run.startsWith('2000') ? new Date(data.last_run.replace(' ', 'T')).toLocaleString() : 'not yet';
+  return (
+    <>
+      <section className="card">
+        <div className="card-head"><h2>Reminders</h2><label className="check tight"><input type="checkbox" checked={on('reminders_enabled')} onChange={tick('reminders_enabled')} /><span>On</span></label></div>
+        <p className="muted">Each reminder is sent once, under the bell and, for people who want them, by email.</p>
+        <fieldset disabled={!on('reminders_enabled')} className="plain">
+          <div className="form-grid">
+            <Field label="Tasks: remind this many hours before the deadline" hint="To the assignee and the project manager, and again when it becomes overdue">
+              <input type="number" min="1" max="168" value={v.reminder_task_hours} onChange={set('reminder_task_hours')} />
+            </Field>
+            <Field label="Projects: remind this many hours before the deadline" hint="To the project manager, and again when it becomes overdue">
+              <input type="number" min="1" max="168" value={v.reminder_project_hours} onChange={set('reminder_project_hours')} />
+            </Field>
+            <Field label="Quotes: remind this many days before they expire" hint="To the client's owner. 0 turns it off">
+              <input type="number" min="0" max="30" value={v.reminder_quote_days} onChange={set('reminder_quote_days')} />
+            </Field>
+          </div>
+          <label className="check"><input type="checkbox" checked={on('reminder_followups')} onChange={tick('reminder_followups')} /><span>Follow-ups: remind when one comes due</span></label>
+          <label className="check"><input type="checkbox" checked={on('reminder_invoices')} onChange={tick('reminder_invoices')} /><span>Client invoices: remind the day after the due date if still unpaid</span></label>
+        </fieldset>
+      </section>
+
+      <section className="card">
+        <h2>Email copies</h2>
+        <label className="check"><input type="checkbox" checked={on('email_notifications')} onChange={tick('email_notifications')} /><span>Email notifications and reminders to people who have email copies on (everyone, unless they turn it off on their account page)</span></label>
+        {!data.email_ready && <p className="banner warn">Emails can't go out yet: connect Amazon SES under <a href="#/settings/email">Email (Amazon SES)</a>. Notifications still appear under the bell.</p>}
+        {data.email_ready && !data.site_url && <p className="banner warn">Add the CRM address under <a href="#/settings/portal">Vendor portal</a>, so emails can link to the CRM.</p>}
+        <p className="muted small">Last 7 days: {data.sent_7d} reminder{data.sent_7d === 1 ? '' : 's'}, {data.emailed_7d} email{data.emailed_7d === 1 ? '' : 's'}.</p>
+      </section>
+
+      <section className="card">
+        <h2>Scheduled check</h2>
+        <p className="muted">Last check: {lastRun}. The CRM also checks while people are using it (at most every 10 minutes). For reminders on time at night and weekends, add a scheduled job (cron) on your server that runs every 15 minutes:</p>
+        <pre className="code">*/15 * * * * php {data.cron_path}</pre>
+        <p className="muted small">In xCloud, open your site, find Cron Jobs (or Scheduler), add a new job with the command above and the schedule "every 15 minutes".</p>
+      </section>
+
+      <div className="tools">
+        <button className="btn" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button>
+        <button className="btn ghost" disabled={busy} onClick={runNow}>Check for reminders now</button>
+      </div>
+    </>
   );
 }

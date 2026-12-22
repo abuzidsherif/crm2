@@ -33,6 +33,7 @@ require __DIR__ . '/lib/vendors.php';
 require __DIR__ . '/lib/invoices.php';
 require __DIR__ . '/lib/activities.php';
 require __DIR__ . '/lib/connections.php';
+require __DIR__ . '/lib/reminders.php';
 require __DIR__ . '/lib/documents.php';
 require __DIR__ . '/lib/mailouts.php';
 require __DIR__ . '/lib/dashboard.php';
@@ -68,6 +69,8 @@ if (($parts[0] ?? '') === 'portal') {
 
 start_session();
 csrf_check();
+// Backup for hosts without the scheduled job: reminders run after the reply, at most every 10 minutes.
+register_shutdown_function('maybe_run_reminders');
 
 $res    = $parts[0] ?? '';
 $id     = isset($parts[1]) && ctype_digit($parts[1]) ? (int) $parts[1] : null;
@@ -77,6 +80,10 @@ $routes = [
     'POST login'          => fn() => auth_login(),
     'POST logout'         => fn() => auth_logout(),
     'POST password/forgot' => fn() => auth_forgot(),
+    'GET reminders/settings'   => fn() => reminders_settings_get(),
+    'PATCH reminders/settings' => fn() => reminders_settings_update(),
+    'POST reminders/run'       => fn() => reminders_run_now(),
+    'PATCH me/notify'          => fn() => me_notify_email(),
     'GET password/reset'  => fn() => auth_reset_check(),
     'POST password/reset' => fn() => auth_reset(),
     'GET me'              => fn() => auth_me(),

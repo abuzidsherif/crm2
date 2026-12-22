@@ -103,3 +103,15 @@ frontend/src/           React source: App.jsx, pages/, forms.jsx, ui.jsx, styles
 ## Backups
 
 All data lives in the MySQL database. Use your host's backup tool, or export it from phpMyAdmin regularly.
+
+## Reminders (scheduled job)
+
+The CRM sends reminders (tasks and projects due or overdue, follow-ups due, quotes about to
+expire, overdue client invoices) under the bell and, through Amazon SES, by email. It checks
+while people use it, at most every 10 minutes. For reminders on time at night and weekends,
+add a scheduled job (cron) on the server that runs every 15 minutes:
+
+    */15 * * * * php /path/to/your/site/cron.php
+
+The exact path is shown under Settings → Reminders. `cron.php` sits outside `public_html`, so it
+can't be opened from the web.

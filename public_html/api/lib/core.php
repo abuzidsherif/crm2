@@ -162,7 +162,7 @@ function current_user(): ?array
     if ($user !== false) return $user;
     $user = null;
     if (!empty($_SESSION['uid'])) {
-        $u = q('SELECT u.id, u.name, u.email, u.role, u.role_id, u.active, r.name AS role_name FROM users u LEFT JOIN roles r ON r.id = u.role_id WHERE u.id = ?', [$_SESSION['uid']])->fetch();
+        $u = q('SELECT u.id, u.name, u.email, u.role, u.role_id, u.active, u.notify_email, r.name AS role_name FROM users u LEFT JOIN roles r ON r.id = u.role_id WHERE u.id = ?', [$_SESSION['uid']])->fetch();
         if ($u && (int) $u['active'] === 1) {
             $u['id'] = (int) $u['id'];
             $u['role_id'] = $u['role_id'] !== null ? (int) $u['role_id'] : null;
