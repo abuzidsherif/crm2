@@ -296,7 +296,23 @@ task_services, tm_schemes, users, vendors, vendor_portal_tokens, vendor_rates.
 
 Exact columns: see `public_html/api/migrations/001`–`023`.
 
-## 10. Where things are in this repo
+## 10. Don't carry over (leftovers in this code base)
+
+These exist in crm2 only for history or compatibility. The Laravel rebuild should not copy them.
+
+| Leftover in crm2 | Why it exists | In the rebuild |
+|---|---|---|
+| `project_tasks.vendor_unit`, `vendor_rate`, `vendor_volume` | Task pricing before task lines (`task_services`); the task form still uses them to create the first line | Price tasks only through task lines. Keep a cached task cost total if useful |
+| `purchases_archive` table, `projects.legacy_purchase_id` | Old "purchases" converted into completed projects | Leave out (no old data to migrate) |
+| `projects.client_contact` (free text) next to `contact_id` | Older projects kept their typed name | One contact link, plus an optional "other contact" name |
+| `LEGACY_PERMS`, list-style role permissions, `users.role = 'sales'`, config `sales_see_all_clients` / `salesSeeAll` | Compatibility with roles from before the permission matrix | Only the matrix: one Super admin flag plus roles with scopes |
+| CSS classes `deal`, `deal-meta`, `deal-foot`…; "deals" in comments | Naming from the removed deals pipeline | Name them after quotes |
+| `projectRef` in `frontend/src/format.js` | Unused helper | Leave out |
+| 23 incremental SQL migrations, sample data inside migrations, `schema_migrations` | Each change was added on top of the last | One clean migration per table; sample data as seeders; Laravel's own migration table |
+| Hand-written SES signing, S3 code, `cron.php` with an after-request backup run, custom CSRF/session code | No framework | Laravel Mail (SES), Storage, Scheduler + queue, built-in auth, CSRF and rate limiting |
+| No automated tests in the repo | Tests were run outside the repo | Feature tests in the repo for permissions, totals, reminders and status rules |
+
+## 11. Where things are in this repo
 - API routes: `public_html/api/index.php`; logic: `public_html/api/lib/*.php`
   (permissions in `roles.php`, reminders in `reminders.php`, vendor portal in `portal.php`).
 - Screens: `frontend/src/pages/*.jsx`, forms in `frontend/src/forms.jsx`, menu in `App.jsx`,
