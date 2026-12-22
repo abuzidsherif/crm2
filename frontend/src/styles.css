@@ -716,3 +716,11 @@ table.attendance tr.changed td:first-child { box-shadow: inset 3px 0 0 var(--acc
 .lookup-list li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .lookup-list .row-actions { flex-shrink: 0; }
 .lookup-list.long { padding-right: 0; }
+
+/* Side menu groups */
+.side nav { overflow-y: auto; min-height: 0; flex: 1 1 auto; margin-bottom: 8px; }
+.nav-group { font-size: 11.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #8696ad; padding: 14px 10px 4px; }
+@media (max-width: 860px) {
+  .side nav { overflow-y: visible; flex: none; margin-bottom: 0; }
+  .nav-group { display: none; }
+}
