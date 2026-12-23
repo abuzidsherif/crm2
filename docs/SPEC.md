@@ -184,6 +184,64 @@ payslips (Print / Save as PDF).
 - Staff are notified of replies and deliveries. **Confirm** one vendor → task assigned at the
   agreed rate, "Confirmed" email to that vendor, "Job filled" email to the others.
 
+### Vendor accounts (new in the Laravel version; not in crm2)
+
+Vendors get their **own login accounts**, separate from staff accounts. This replaces crm2's
+password-free private links: in the rebuild, vendors reach the portal **only by signing in**.
+
+**Two ways to create an account**
+1. **Invitation.** On a vendor's page, staff click **Invite to portal**. The vendor gets an email
+   with a one-time invitation link (valid 7 days). Opening it shows a short sign-up form: their
+   name, the email (fixed, as invited), a password (twice), and acceptance of the portal terms /
+   confidentiality notice. Submitting creates the account and signs them in.
+   - Who can invite: the Super admin, and staff whose role has the new vendor right
+     **portal** ("Invite vendors and manage their logins").
+   - Staff can **resend** (a new link; older ones stop working) or **cancel** an invitation.
+2. **Created by the Super admin.** On the vendor's page, **Create login**: name and email, then
+   either "email them a link to set their password" (recommended) or a temporary password the
+   vendor must change at first sign-in. Only the Super admin can create accounts directly.
+
+**Rules**
+- No self sign-up: the vendor sign-in page has no "create account" link. An account only exists
+  through an invitation or the Super admin.
+- Every login belongs to **one vendor record**. A company vendor (agency) may have several logins,
+  one per person; a freelancer normally has one.
+- An email address can't be both a staff account and a vendor account.
+- Offering a task to a vendor with no account sends an **invitation together with the offer**;
+  the offer is waiting in the portal once they sign up.
+
+**Signing in and security**
+- Separate sign-in page for vendors (for example `/vendor/login`), separate session guard: vendors
+  can never open staff pages, and staff accounts can't sign in to the portal.
+- Same protections as staff: hashed passwords, lockout after repeated failures, password reset
+  by email, session timeout; optional two-factor authentication.
+- Links in vendor emails (offers, confirmations, POs, reminders) open the sign-in page first if
+  needed, then the right offer or job.
+
+**What vendors can do in the portal**
+- Offers: see, accept (optionally at another rate, with a note) or decline, before the reply-by time.
+- Jobs: instructions, source files, PO (view and download), deliver files, see status.
+- Their invoices and payment status.
+- Profile: update their contact details; **payment/bank details** changes notify vendor managers
+  and are recorded in the audit log. Languages, services and rates are read-only (staff manage them).
+- Notifications under a bell in the portal, plus email copies (they can turn email copies off):
+  new offer, confirmed / job filled, offer reply due soon, delivery due soon and overdue, files or
+  instructions changed, PO issued, invoice paid.
+
+**What staff see and do** (vendor page → Portal access)
+- Status of each login: Invited (with expiry), Active, Deactivated; last sign-in.
+- Resend or cancel invitations, send a password-reset email, deactivate or reactivate, delete a login.
+- Every action is in the audit log; vendors' own actions (sign-in, accept, decline, deliver,
+  profile changes) are logged too.
+
+**Data (suggested)**
+- `vendor_users`: id, vendor_id, name, email (unique), password, active, must_change_password,
+  notify_email, last_login_at, created_by, timestamps.
+- `vendor_invitations`: id, vendor_id, email, token_hash, expires_at, accepted_at, cancelled_at,
+  invited_by, created_at.
+- Laravel: a `vendor` auth guard with its own user provider; Laravel Notifications for vendor
+  users (database + mail channels); password reset broker for vendors.
+
 ### Invoices (client and vendor, one page)
 - Client invoice numbers `INV-YYYY-0001`, vendor `BILL-YYYY-0001` (or typed; unique).
 - Build from un-invoiced **projects** (client) or **tasks** (vendor) of one currency; edit lines,
@@ -268,8 +326,9 @@ Deadlines use the project's time zone; done/cancelled work skipped; only deadlin
 Runs from a scheduled job every 15 minutes (`cron.php`) and as a backup after requests (at most every
 10 minutes). Email copies: at most 60 per run, notifications older than 24 h never emailed.
 
-Not built yet: reminders to vendors (offer not answered, delivery due), warning when an offer's
-reply time passes with no acceptance.
+Not built in crm2: reminders to vendors (offer not answered, delivery due) and a warning to the
+project manager when an offer's reply time passes with no acceptance. In the Laravel version these
+go to vendor accounts (see "Vendor accounts").
 
 ---
 
@@ -308,6 +367,7 @@ These exist in crm2 only for history or compatibility. The Laravel rebuild shoul
 | `LEGACY_PERMS`, list-style role permissions, `users.role = 'sales'`, config `sales_see_all_clients` / `salesSeeAll` | Compatibility with roles from before the permission matrix | Only the matrix: one Super admin flag plus roles with scopes |
 | CSS classes `deal`, `deal-meta`, `deal-foot`…; "deals" in comments | Naming from the removed deals pipeline | Name them after quotes |
 | `projectRef` in `frontend/src/format.js` | Unused helper | Leave out |
+| Password-free vendor portal links (`vendor_portal_tokens`) | No vendor accounts existed | Vendor accounts with sign-in (see "Vendor accounts") |
 | 23 incremental SQL migrations, sample data inside migrations, `schema_migrations` | Each change was added on top of the last | One clean migration per table; sample data as seeders; Laravel's own migration table |
 | Hand-written SES signing, S3 code, `cron.php` with an after-request backup run, custom CSRF/session code | No framework | Laravel Mail (SES), Storage, Scheduler + queue, built-in auth, CSRF and rate limiting |
 | No automated tests in the repo | Tests were run outside the repo | Feature tests in the repo for permissions, totals, reminders and status rules |
