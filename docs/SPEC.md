@@ -202,13 +202,21 @@ password-free private links: in the rebuild, vendors reach the portal **only by 
    vendor must change at first sign-in. Only the Super admin can create accounts directly.
 
 **Rules**
+- **Approved vendors only.** Invitations and logins created by the Super admin are only possible
+  for vendors with status **Approved**. The buttons are disabled for Testing and Inactive vendors,
+  with a note saying why.
+- If a vendor's status changes from Approved to Testing or Inactive, their logins are
+  **deactivated** and open invitations **cancelled** automatically (audited). Setting them back to
+  Approved lets staff reactivate the logins; nothing is reactivated by itself.
 - No self sign-up: the vendor sign-in page has no "create account" link. An account only exists
   through an invitation or the Super admin.
 - Every login belongs to **one vendor record**. A company vendor (agency) may have several logins,
   one per person; a freelancer normally has one.
 - An email address can't be both a staff account and a vendor account.
-- Offering a task to a vendor with no account sends an **invitation together with the offer**;
-  the offer is waiting in the portal once they sign up.
+- Offering a task to an Approved vendor with no account sends an **invitation together with the
+  offer**; the offer is waiting in the portal once they sign up.
+- Testing vendors can't receive portal offers (they have no login). Test jobs for them are handled
+  outside the portal, for example by email.
 
 **Signing in and security**
 - Separate sign-in page for vendors (for example `/vendor/login`), separate session guard: vendors
